@@ -280,6 +280,10 @@
           <i data-lucide="hexagon" class="h-3.5 w-3.5"></i>
           <span>Xếp Bài & Mùa 19</span>
         </button>
+        <button data-tab="rank" class="tab-btn flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:border-amber-400/50">
+          <i data-lucide="bar-chart-3" class="h-3.5 w-3.5"></i>
+          <span>Nhật Ký Rank</span>
+        </button>
       </nav>
     </div>
   </header>
@@ -1039,6 +1043,90 @@
             <div id="tb-roster" class="grid max-h-[260px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4"></div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 8: RANK TRACKER & PERSONAL STATS ==================== -->
+    <section id="tab-rank" class="tab-panel hidden space-y-5">
+      <!-- Top KPIs -->
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div class="glass-panel rounded-2xl p-4 text-center">
+          <div class="text-[11px] font-semibold text-slate-400">Tổng số trận</div>
+          <div id="rk-total" class="mt-1 text-2xl font-extrabold text-white">0</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 text-center">
+          <div class="text-[11px] font-semibold text-slate-400">Hạng trung bình</div>
+          <div id="rk-avg" class="mt-1 text-2xl font-extrabold text-amber-300">-</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 text-center">
+          <div class="text-[11px] font-semibold text-slate-400">Tỉ lệ Top 4</div>
+          <div id="rk-top4" class="mt-1 text-2xl font-extrabold text-emerald-400">0%</div>
+        </div>
+        <div class="glass-panel rounded-2xl p-4 text-center">
+          <div class="text-[11px] font-semibold text-slate-400">Tỉ lệ Top 1</div>
+          <div id="rk-top1" class="mt-1 text-2xl font-extrabold text-fuchsia-300">0%</div>
+        </div>
+        <div class="glass-panel col-span-2 rounded-2xl p-4 text-center sm:col-span-1">
+          <div class="text-[11px] font-semibold text-slate-400">Tổng LP</div>
+          <div id="rk-lp" class="mt-1 text-2xl font-extrabold text-sky-300">+0</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <!-- Quick Match Logger -->
+        <div class="glass-panel rounded-2xl p-5 lg:col-span-5 space-y-3.5">
+          <h2 class="text-lg font-bold text-white">📝 Ghi Nhanh Kết Quả Trận Đấu</h2>
+          <p class="text-xs text-slate-400">Lưu kết quả sau mỗi ván để thống kê bài tủ leo rank hiệu quả nhất của riêng bạn.</p>
+
+          <div>
+            <div class="text-xs font-semibold text-slate-300">Thứ hạng đạt được (Top 1 – Top 8):</div>
+            <div id="rk-place-picker" class="mt-1.5 grid grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <div>
+            <label for="rk-comp-select" class="block text-xs font-semibold text-slate-300">Đội hình đã đánh</label>
+            <select id="rk-comp-select" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"></select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="rk-lp-input" class="block text-xs font-semibold text-slate-300">Điểm LP (+/-)</label>
+              <input id="rk-lp-input" type="number" value="25" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none" />
+            </div>
+            <div>
+              <label for="rk-note-input" class="block text-xs font-semibold text-slate-300">Ghi chú nhanh</label>
+              <input id="rk-note-input" type="text" placeholder="vd: Roll hên 4-2, bị tranh..." class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none" />
+            </div>
+          </div>
+
+          <button id="rk-add-btn" class="w-full rounded-xl bg-gradient-to-r from-pink-500 to-violet-600 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110">
+            + Lưu Kết Quả Trận Đấu
+          </button>
+        </div>
+
+        <!-- Placement Trend Chart & Best Personal Comps -->
+        <div class="space-y-5 lg:col-span-7">
+          <div class="glass-panel rounded-2xl p-5">
+            <h3 class="text-base font-bold text-white">📈 Biểu Đồ Phong Độ (15 Trận Gần Nhất)</h3>
+            <div class="relative mt-3 h-52">
+              <canvas id="rankChart"></canvas>
+            </div>
+          </div>
+
+          <div class="glass-panel rounded-2xl p-5">
+            <h3 class="text-base font-bold text-amber-300">🏆 Bài Tủ Leo Rank Hiệu Quả Nhất Của Bạn</h3>
+            <div id="rk-best-comps" class="mt-3 space-y-2 text-xs text-slate-400">Chưa có dữ liệu trận đấu.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Match History List -->
+      <div class="glass-panel rounded-2xl p-5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-bold text-white">🕒 Lịch Sử Trận Đấu Đã Lưu</h3>
+          <button id="rk-clear-btn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-rose-400/50">Xóa tất cả</button>
+        </div>
+        <div id="rk-history-list" class="mt-3 space-y-2 text-xs text-slate-400">Chưa có trận nào được ghi lại.</div>
       </div>
     </section>
 
@@ -2839,6 +2927,7 @@
       document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabId));
       document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.toggle('hidden', panel.id !== `tab-${tabId}`));
       if (tabId === 'odds') setTimeout(() => updateRollCalc(), 30);
+      if (tabId === 'rank') setTimeout(() => renderRankTracker(), 30);
     }
 
     document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
@@ -3697,7 +3786,9 @@
         const allSkins = results.flat();
         if (allSkins.length > 0) {
           skinPool = allSkins;
-          applyRandomSkinWallpaper(false);
+          initRankControls();
+    renderRankTracker();
+    applyRandomSkinWallpaper(false);
         }
       } catch (e) {}
     }
@@ -3716,6 +3807,168 @@
         veil.style.background = 'linear-gradient(180deg, rgba(9, 13, 26, 0.72) 0%, rgba(9, 13, 26, 0.86) 50%, rgba(9, 13, 26, 0.94) 100%)';
         icon.textContent = '🌙 Tối';
       }
+    });
+
+    // --- 7. Personal Rank & Match History Tracker ---
+    let rankLogs = [];
+    let selectedPlace = 2;
+    let rankChart = null;
+    try {
+      const savedRk = JSON.parse(localStorage.getItem('tft19_rank_logs') || '[]');
+      if (Array.isArray(savedRk)) rankLogs = savedRk;
+    } catch (e) {}
+
+    function saveRankLogs() {
+      try { localStorage.setItem('tft19_rank_logs', JSON.stringify(rankLogs)); } catch (e) {}
+    }
+
+    function initRankControls() {
+      const compSel = document.getElementById('rk-comp-select');
+      compSel.innerHTML = COMPS.map(c => `<option value="${c.name}">${c.name} (Tier ${c.tier})</option>`).join('') + '<option value="Đội hình Flex khác">Đội hình Flex khác</option>';
+      renderPlacePicker();
+    }
+
+    function renderPlacePicker() {
+      const wrap = document.getElementById('rk-place-picker');
+      const lpDefaults = { 1: 42, 2: 30, 3: 20, 4: 10, 5: -10, 6: -22, 7: -35, 8: -48 };
+      wrap.innerHTML = [1,2,3,4,5,6,7,8].map(p => {
+        const active = p === selectedPlace;
+        const cls = active
+          ? (p <= 4 ? 'border-emerald-400 bg-emerald-500/25 text-emerald-700 font-extrabold' : 'border-rose-400 bg-rose-500/25 text-rose-700 font-extrabold')
+          : 'border-slate-700 bg-slate-800/80 text-slate-300';
+        return `<button data-place="${p}" class="rk-place-btn rounded-xl border py-2 text-xs transition ${cls}">Top ${p}</button>`;
+      }).join('');
+      wrap.querySelectorAll('.rk-place-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedPlace = parseInt(btn.dataset.place, 10);
+          document.getElementById('rk-lp-input').value = lpDefaults[selectedPlace] || 0;
+          renderPlacePicker();
+        });
+      });
+    }
+
+    function renderRankTracker() {
+      const n = rankLogs.length;
+      document.getElementById('rk-total').textContent = n;
+      if (n === 0) {
+        document.getElementById('rk-avg').textContent = '-';
+        document.getElementById('rk-top4').textContent = '0%';
+        document.getElementById('rk-top1').textContent = '0%';
+        document.getElementById('rk-lp').textContent = '+0';
+        document.getElementById('rk-best-comps').innerHTML = 'Chưa có dữ liệu trận đấu. Hãy ghi lại ván đầu tiên ở bên trái!';
+        document.getElementById('rk-history-list').innerHTML = 'Chưa có trận nào được ghi lại.';
+      } else {
+        const avg = rankLogs.reduce((a, b) => a + b.place, 0) / n;
+        const top4 = rankLogs.filter(x => x.place <= 4).length;
+        const top1 = rankLogs.filter(x => x.place === 1).length;
+        const totalLp = rankLogs.reduce((a, b) => a + b.lp, 0);
+        document.getElementById('rk-avg').textContent = avg.toFixed(2);
+        document.getElementById('rk-top4').textContent = `${Math.round((top4 / n) * 100)}%`;
+        document.getElementById('rk-top1').textContent = `${Math.round((top1 / n) * 100)}%`;
+        document.getElementById('rk-lp').textContent = (totalLp >= 0 ? '+' : '') + totalLp;
+
+        // Best personal comps
+        const byComp = {};
+        rankLogs.forEach(x => {
+          if (!byComp[x.comp]) byComp[x.comp] = { games: 0, sumPlace: 0, top4: 0 };
+          byComp[x.comp].games++;
+          byComp[x.comp].sumPlace += x.place;
+          if (x.place <= 4) byComp[x.comp].top4++;
+        });
+        const best = Object.entries(byComp)
+          .map(([name, st]) => ({ name, games: st.games, avg: st.sumPlace / st.games, top4: Math.round((st.top4 / st.games) * 100) }))
+          .sort((a, b) => a.avg - b.avg)
+          .slice(0, 4);
+
+        document.getElementById('rk-best-comps').innerHTML = best.map((b, i) => `
+          <div class="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2">
+            <div><strong class="text-white">#${i + 1} ${escapeHtml(b.name)}</strong> <span class="text-slate-400">(${b.games} trận)</span></div>
+            <div class="flex items-center gap-3 font-bold">
+              <span class="text-amber-300">TB: ${b.avg.toFixed(1)}</span>
+              <span class="text-emerald-400">Top 4: ${b.top4}%</span>
+            </div>
+          </div>
+        `).join('');
+
+        // History list
+        document.getElementById('rk-history-list').innerHTML = rankLogs.map((x, idx) => `
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5">
+            <div class="flex items-center gap-2.5">
+              <span class="rounded-lg px-2 py-1 text-xs font-extrabold ${x.place <= 4 ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">Top ${x.place}</span>
+              <div>
+                <div class="font-bold text-white">${escapeHtml(x.comp)} <span class="ml-1 text-[11px] ${x.lp >= 0 ? 'text-emerald-400' : 'text-rose-400'}">(${x.lp >= 0 ? '+' : ''}${x.lp} LP)</span></div>
+                <div class="text-[11px] text-slate-400">${x.time}${x.note ? ' • ' + escapeHtml(x.note) : ''}</div>
+              </div>
+            </div>
+            <button data-del-rk="${idx}" class="rk-del-btn rounded-lg bg-slate-800 px-2 py-1 text-[11px] text-slate-400 hover:text-rose-300">Xóa</button>
+          </div>
+        `).join('');
+
+        document.querySelectorAll('.rk-del-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            rankLogs.splice(parseInt(btn.dataset.delRk, 10), 1);
+            saveRankLogs();
+            renderRankTracker();
+          });
+        });
+      }
+
+      // Render Chart
+      const recent = [...rankLogs].slice(0, 15).reverse();
+      const ctx = document.getElementById('rankChart').getContext('2d');
+      const labels = recent.map((_, i) => `#${i + 1}`);
+      const data = recent.map(x => x.place);
+      if (rankChart) {
+        rankChart.data.labels = labels;
+        rankChart.data.datasets[0].data = data;
+        rankChart.update();
+      } else {
+        rankChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Thứ hạng',
+              data: data,
+              borderColor: '#EC4899',
+              backgroundColor: 'rgba(236, 72, 153, 0.16)',
+              fill: true,
+              tension: 0.3,
+              pointRadius: 5,
+              pointBackgroundColor: '#8B5CF6'
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { reverse: true, min: 1, max: 8, ticks: { stepSize: 1, callback: v => 'Top ' + v } },
+              x: { grid: { display: false } }
+            }
+          }
+        });
+      }
+    }
+
+    document.getElementById('rk-add-btn').addEventListener('click', () => {
+      const comp = document.getElementById('rk-comp-select').value;
+      const lp = parseInt(document.getElementById('rk-lp-input').value, 10) || 0;
+      const note = document.getElementById('rk-note-input').value.trim();
+      const now = new Date();
+      const time = `${now.getDate()}/${now.getMonth() + 1} ${now.toTimeString().slice(0, 5)}`;
+      rankLogs.unshift({ place: selectedPlace, comp, lp, note, time });
+      saveRankLogs();
+      document.getElementById('rk-note-input').value = '';
+      renderRankTracker();
+      showToast(`Đã lưu trận Top ${selectedPlace} (${comp})!`);
+    });
+
+    document.getElementById('rk-clear-btn').addEventListener('click', () => {
+      rankLogs = [];
+      saveRankLogs();
+      renderRankTracker();
+      showToast('Đã xóa toàn bộ nhật ký trận đấu');
     });
 
     // ==================== INIT ====================
