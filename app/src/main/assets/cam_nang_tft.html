@@ -2521,7 +2521,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{
+            generationConfig: { thinkingConfig: { thinkingLevel: 'LOW' } }, contents: [{
               parts: [
                 { text: prompt },
                 { inline_data: { mime_type: state.uploadedImgMime || 'image/png', data: base64Data } }
