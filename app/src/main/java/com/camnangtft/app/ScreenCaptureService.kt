@@ -1,5 +1,6 @@
 package com.camnangtft.app
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -9,6 +10,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -28,9 +30,13 @@ import android.media.MediaPlayer
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.util.DisplayMetrics
@@ -44,6 +50,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -92,19 +99,23 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private var mediaPlayer: MediaPlayer? = null
     private var fallbackTts: TextToSpeech? = null
     private var fallbackTtsReady = false
+    private var speechRecognizer: SpeechRecognizer? = null
 
     private var toolbarView: View? = null
     private var orbView: GlowingHexOrb? = null
     private var expandedGroup: LinearLayout? = null
     private var btnAutoView: TextView? = null
-    private var btnVoiceView: TextView? = null
+    private var btnMicView: TextView? = null
+    private var btnVoiceOnlyView: TextView? = null
     private var resultOverlayView: View? = null
     private var voiceBadgeView: TextView? = null
 
     private var isCapturing = false
     private var isAutoEnabled = false
     private var isVoiceEnabled = true
+    private var isVoiceOnlyMode = false
     private var isCollapsed = false
+    private var isListening = false
     private var autoCountdown = AUTO_INTERVAL_SEC
 
     private var lastAnalysisText = ""
@@ -117,14 +128,13 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             autoCountdown--
             if (autoCountdown <= 0) {
                 autoCountdown = AUTO_INTERVAL_SEC
-                if (!isCapturing) captureAndAnalyzeScreen(silentToast = true)
+                if (!isCapturing) captureAndAnalyzeScreen("NORMAL", null, silentToast = true)
             }
-            btnAutoView?.text = "AUTO ${autoCountdown}s"
+            btnAutoView?.text = "${autoCountdown}s"
             mainHandler.postDelayed(this, 1000L)
         }
     }
 
-    // Custom Vector Neon Hexagon Orb View (No crude emoji button!)
     inner class GlowingHexOrb(context: Context) : View(context) {
         private var phase = 0f
         var activePulse = false
@@ -137,7 +147,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 4f
-            color = Color.parseColor("#F5C451")
+            color = Color.parseColor("#EC4899")
         }
         private val hexFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -155,7 +165,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private val hexPath = Path()
 
         private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 2400L
+            duration = 2200L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
@@ -164,22 +174,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             }
         }
 
-        init {
-            animator.start()
-        }
+        init { animator.start() }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width / 2f
             val cy = height / 2f
-            val r = (minOf(width, height) / 2f) - 6f
+            val r = (minOf(width, height) / 2f) - 5f
 
-            // Outer radial neon glow
-            val glowColor = if (activePulse) Color.parseColor("#8838BDF8") else Color.parseColor("#55C084FC")
+            val glowColor = if (activePulse) Color.parseColor("#8838BDF8") else Color.parseColor("#66EC4899")
             glowPaint.shader = RadialGradient(cx, cy, r + 6f, glowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP)
             canvas.drawCircle(cx, cy, r + 5f, glowPaint)
 
-            // Draw Hexagon
             hexPath.reset()
             for (i in 0 until 6) {
                 val angle = Math.toRadians((60 * i - 30).toDouble())
@@ -192,25 +198,17 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             hexStrokePaint.color = if (activePulse) Color.parseColor("#34D399") else Color.parseColor("#38BDF8")
             canvas.drawPath(hexPath, hexStrokePaint)
 
-            // Rotating arc halo when scanning/speaking
             ringPaint.color = if (activePulse) Color.parseColor("#34D399") else Color.parseColor("#F5C451")
-            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, phase, if (activePulse) 160f else 75f, false, ringPaint)
+            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, phase, if (activePulse) 170f else 80f, false, ringPaint)
 
-            // Inner diamond core
             val cr = r * 0.28f
             val corePath = Path().apply {
-                moveTo(cx, cy - cr)
-                lineTo(cx + cr, cy)
-                lineTo(cx, cy + cr)
-                lineTo(cx - cr, cy)
-                close()
+                moveTo(cx, cy - cr); lineTo(cx + cr, cy); lineTo(cx, cy + cr); lineTo(cx - cr, cy); close()
             }
             canvas.drawPath(corePath, corePaint)
         }
 
-        fun release() {
-            animator.cancel()
-        }
+        fun release() { animator.cancel() }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -245,9 +243,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = mpm.getMediaProjection(resultCode, resultData)
             mediaProjection?.registerCallback(object : MediaProjection.Callback() {
-                override fun onStop() {
-                    stopSelf()
-                }
+                override fun onStop() { stopSelf() }
             }, mainHandler)
             windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             showFloatingCapsule()
@@ -277,13 +273,13 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val rootBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = gradBox("#E6090F21", "#E6141A33", "#334155", 99f, 1.2f)
+            background = gradBox("#E60B1024", "#E61B163A", "#8B5CF6", 99f, 1.3f)
             setPadding(dp(5f), dp(4f), dp(8f), dp(4f))
             elevation = 18f
         }
 
         val orb = GlowingHexOrb(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40f), dp(40f))
+            layoutParams = LinearLayout.LayoutParams(dp(38f), dp(38f))
         }
         orbView = orb
 
@@ -294,45 +290,64 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         expandedGroup = group
 
         val btnScan = TextView(this).apply {
-            text = "SOI NGAY"
+            text = "SOI"
             textSize = 10.5f
-            letterSpacing = 0.06f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#090D1A"))
             background = gradBox("#FDE047", "#F59E0B", "#FEF9C3", 99f, 1f)
-            setPadding(dp(12f), dp(7f), dp(12f), dp(7f))
-            setOnClickListener { captureAndAnalyzeScreen(silentToast = false) }
+            setPadding(dp(10f), dp(6f), dp(10f), dp(6f))
+            setOnClickListener { captureAndAnalyzeScreen("NORMAL", null, silentToast = false) }
         }
 
-        val btnAuto = TextView(this).apply {
-            text = "AUTO 20s"
+        val btnAugment = TextView(this).apply {
+            text = "🃏 LÕI"
             textSize = 10.5f
-            letterSpacing = 0.04f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FCE7F3"))
+            background = gradBox("#BE185D", "#7E22CE", "#F472B6", 99f, 1f)
+            setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
+            setOnClickListener { captureAndAnalyzeScreen("AUGMENT", null, silentToast = false) }
+        }
+
+        val btnMic = TextView(this).apply {
+            text = "🎤 HỎI"
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E0F2FE"))
+            background = gradBox("#0369A1", "#1D4ED8", "#38BDF8", 99f, 1f)
+            setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
+            setOnClickListener { startVoiceQuestion() }
+        }
+        btnMicView = btnMic
+
+        val btnAuto = TextView(this).apply {
+            text = "20s"
+            textSize = 10.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
             background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
-            setPadding(dp(10f), dp(7f), dp(10f), dp(7f))
+            setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
             setOnClickListener { toggleAutoCoach() }
         }
         btnAutoView = btnAuto
 
-        val btnVoice = TextView(this).apply {
-            text = "LOA: BẬT"
-            textSize = 10f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#6EE7B7"))
-            background = gradBox("#064E3B", "#065F46", "#34D399", 99f, 1f)
-            setPadding(dp(9f), dp(7f), dp(9f), dp(7f))
-            setOnClickListener { toggleVoice() }
+        val btnVoiceOnly = TextView(this).apply {
+            text = "🎧"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#CBD5E1"))
+            background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(28f), dp(28f)).apply { marginStart = dp(5f) }
+            setOnClickListener { toggleVoiceOnlyMode() }
         }
-        btnVoiceView = btnVoice
+        btnVoiceOnlyView = btnVoiceOnly
 
         val btnMini = TextView(this).apply {
             text = "‹"
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(dp(8f), dp(2f), dp(4f), dp(2f))
+            setPadding(dp(7f), dp(2f), dp(3f), dp(2f))
             setOnClickListener { setCollapsed(true) }
         }
 
@@ -340,12 +355,14 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(6f) }
+            ).apply { marginStart = dp(5f) }
         }
 
         group.addView(btnScan, lp())
+        group.addView(btnAugment, lp())
+        group.addView(btnMic, lp())
         group.addView(btnAuto, lp())
-        group.addView(btnVoice, lp())
+        group.addView(btnVoiceOnly)
         group.addView(btnMini)
 
         rootBar.addView(orb)
@@ -366,38 +383,27 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(12f)
-            y = dp(44f)
+            x = dp(10f)
+            y = dp(40f)
         }
 
-        var initialX = 0
-        var initialY = 0
-        var initialTouchX = 0f
-        var initialTouchY = 0f
-        var moved = false
-
+        var initialX = 0; var initialY = 0; var initialTouchX = 0f; var initialTouchY = 0f; var moved = false
         orb.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    initialX = params.x
-                    initialY = params.y
-                    initialTouchX = event.rawX
-                    initialTouchY = event.rawY
-                    moved = false
-                    true
+                    initialX = params.x; initialY = params.y; initialTouchX = event.rawX; initialTouchY = event.rawY; moved = false; true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    params.x = initialX + dx
-                    params.y = initialY + dy
+                    params.x = initialX + dx; params.y = initialY + dy
                     windowManager.updateViewLayout(rootBar, params)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        if (isCollapsed) setCollapsed(false) else captureAndAnalyzeScreen(silentToast = false)
+                        if (isCollapsed) setCollapsed(false) else captureAndAnalyzeScreen("NORMAL", null, silentToast = false)
                     }
                     true
                 }
@@ -412,12 +418,80 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private fun setCollapsed(collapse: Boolean) {
         isCollapsed = collapse
         expandedGroup?.visibility = if (collapse) View.GONE else View.VISIBLE
-        toolbarView?.setPadding(
-            dp(if (collapse) 3f else 5f),
-            dp(if (collapse) 3f else 4f),
-            dp(if (collapse) 3f else 8f),
-            dp(if (collapse) 3f else 4f)
-        )
+        toolbarView?.setPadding(dp(if (collapse) 3f else 5f), dp(if (collapse) 3f else 4f), dp(if (collapse) 3f else 8f), dp(if (collapse) 3f else 4f))
+    }
+
+    private fun toggleVoiceOnlyMode() {
+        isVoiceOnlyMode = !isVoiceOnlyMode
+        if (isVoiceOnlyMode) {
+            removeSideHud()
+            btnVoiceOnlyView?.setTextColor(Color.parseColor("#090D1A"))
+            btnVoiceOnlyView?.background = gradBox("#34D399", "#10B981", "#A7F3D0", 99f, 1f)
+            Toast.makeText(this, "🎧 Chế độ CHỈ NGHE: AI chỉ đọc qua loa, không hiện bảng che màn hình!", Toast.LENGTH_SHORT).show()
+        } else {
+            btnVoiceOnlyView?.setTextColor(Color.parseColor("#CBD5E1"))
+            btnVoiceOnlyView?.background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
+            Toast.makeText(this, "Đã bật lại bảng HUD hiển thị chữ.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startVoiceQuestion() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Hãy mở app TFT V1.157 và cấp quyền Micro để hỏi bằng giọng nói!", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (isListening) return
+        stopAllAudio()
+        isListening = true
+        orbView?.activePulse = true
+        btnMicView?.text = "🔴 NGHE..."
+        btnMicView?.background = gradBox("#E11D48", "#BE123C", "#FDA4AF", 99f, 1f)
+
+        try {
+            speechRecognizer?.destroy()
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        Toast.makeText(this@ScreenCaptureService, "🎤 Hãy nói câu hỏi của bạn...", Toast.LENGTH_SHORT).show()
+                    }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { resetMicButton() }
+                    override fun onError(error: Int) {
+                        resetMicButton()
+                        Toast.makeText(this@ScreenCaptureService, "Chưa nghe rõ câu hỏi, bấm 🎤 HỎI lại nhé!", Toast.LENGTH_SHORT).show()
+                    }
+                    override fun onResults(results: Bundle?) {
+                        resetMicButton()
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val question = matches?.firstOrNull()?.trim()
+                        if (!question.isNullOrBlank()) {
+                            Toast.makeText(this@ScreenCaptureService, "Bạn hỏi: $question", Toast.LENGTH_SHORT).show()
+                            captureAndAnalyzeScreen("QA", question, silentToast = true)
+                        }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            speechRecognizer?.startListening(intent)
+        } catch (e: Exception) {
+            resetMicButton()
+            Toast.makeText(this, "Thiết bị không hỗ trợ nhận giọng nói nền.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun resetMicButton() {
+        isListening = false
+        orbView?.activePulse = false
+        btnMicView?.text = "🎤 HỎI"
+        btnMicView?.background = gradBox("#0369A1", "#1D4ED8", "#38BDF8", 99f, 1f)
     }
 
     private fun toggleAutoCoach() {
@@ -425,39 +499,22 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         mainHandler.removeCallbacks(autoTickRunnable)
         if (isAutoEnabled) {
             autoCountdown = AUTO_INTERVAL_SEC
-            btnAutoView?.text = "AUTO ${autoCountdown}s"
+            btnAutoView?.text = "${autoCountdown}s"
             btnAutoView?.setTextColor(Color.parseColor("#090D1A"))
             btnAutoView?.background = gradBox("#34D399", "#10B981", "#A7F3D0", 99f, 1f)
-            Toast.makeText(this, "TFT V1.157: Bật tự động soi mỗi 20 giây", Toast.LENGTH_SHORT).show()
-            captureAndAnalyzeScreen(silentToast = true)
+            Toast.makeText(this, "TFT V1.157: Tự động soi mỗi 20s!", Toast.LENGTH_SHORT).show()
+            captureAndAnalyzeScreen("NORMAL", null, silentToast = true)
             mainHandler.postDelayed(autoTickRunnable, 1000L)
         } else {
-            btnAutoView?.text = "AUTO 20s"
+            btnAutoView?.text = "20s"
             btnAutoView?.setTextColor(Color.parseColor("#CBD5E1"))
             btnAutoView?.background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
         }
     }
 
-    private fun toggleVoice() {
-        isVoiceEnabled = !isVoiceEnabled
-        if (isVoiceEnabled) {
-            btnVoiceView?.text = "LOA: BẬT"
-            btnVoiceView?.setTextColor(Color.parseColor("#6EE7B7"))
-            btnVoiceView?.background = gradBox("#064E3B", "#065F46", "#34D399", 99f, 1f)
-        } else {
-            stopAllAudio()
-            btnVoiceView?.text = "LOA: TẮT"
-            btnVoiceView?.setTextColor(Color.parseColor("#FDA4AF"))
-            btnVoiceView?.background = gradBox("#4C0519", "#881337", "#FB7185", 99f, 1f)
-        }
-    }
-
     private fun stopAllAudio() {
         orbView?.activePulse = false
-        try {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
+        try { mediaPlayer?.stop(); mediaPlayer?.release() } catch (_: Exception) {}
         mediaPlayer = null
         fallbackTts?.stop()
     }
@@ -511,7 +568,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             } else {
                 partObj.put("speechMetadata", JSONObject().put(
                     "style",
-                    "warm, expressive, natural Vietnamese esports coach speaking fluently with human cadence, clear pauses, and encouraging tone"
+                    "warm, expressive, natural Vietnamese esports coach speaking fluently with human cadence and encouraging tone"
                 ))
                 JSONObject().put("voice", voiceName)
             }
@@ -529,7 +586,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             val code = conn.responseCode
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                return Pair(null, "HTTP $code: ${err.take(90)}")
+                return Pair(null, "HTTP $code: ${err.take(80)}")
             }
 
             val respText = conn.inputStream.bufferedReader().use { it.readText() }
@@ -538,10 +595,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                 .getJSONObject("content").getJSONArray("parts").getJSONObject(0)
 
             val inlineObj = part.optJSONObject("inlineData") ?: part.optJSONObject("inline_data")
-            val base64Audio = inlineObj?.optString("data") ?: return Pair(null, "No audio data")
-            val audioBytes = Base64.decode(base64Audio, Base64.DEFAULT)
+            val base64Audio = inlineObj?.optString("data") ?: return Pair(null, "No audio")
             val outFile = File(cacheDir, "tft_v1157_studio.wav")
-            outFile.writeBytes(audioBytes)
+            outFile.writeBytes(Base64.decode(base64Audio, Base64.DEFAULT))
             Pair(outFile, "OK")
         } catch (e: Exception) {
             Pair(null, e.message ?: "Error")
@@ -554,39 +610,39 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             .replace("NHỊP ĐỘ:", "")
             .replace("ĐỘI HÌNH & ĐỒ:", "")
             .replace("MẸO XẾP BÀI:", "")
+            .replace("CHỌN LÕI:", "")
+            .replace("TRẢ LỜI:", "")
             .replace("*", "").replace("#", "").replace("\n", ". ").trim()
 
         val voiceName = voiceList[voiceIdx].first
-        voiceBadgeView?.text = "⏳ Đang tạo giọng AI Studio..."
+        voiceBadgeView?.text = "⏳ Đang tạo giọng AI 3.8 Studio..."
 
         serviceScope.launch {
             val result = withContext(Dispatchers.IO) {
-                // Attempt 1: Gemini 3.8 native voice + expressive style
                 val r1 = callGeminiTts(cleanText, apiKey, voiceName, usePrebuiltSchema = false)
-                if (r1.first != null) r1
-                else callGeminiTts(cleanText, apiKey, voiceName, usePrebuiltSchema = true)
+                if (r1.first != null) r1 else callGeminiTts(cleanText, apiKey, voiceName, usePrebuiltSchema = true)
             }
-
             if (result.first != null && isVoiceEnabled) {
                 lastAudioFile = result.first
                 voiceBadgeView?.text = "🎙️ Giọng AI 3.8 Studio ($voiceName)"
                 voiceBadgeView?.setTextColor(Color.parseColor("#34D399"))
                 playAudioFile(result.first!!)
             } else {
-                voiceBadgeView?.text = "⚠️ Giọng máy (TTS API: ${result.second.take(36)})"
+                voiceBadgeView?.text = "⚠️ Giọng máy (${result.second.take(32)})"
                 voiceBadgeView?.setTextColor(Color.parseColor("#FBBF24"))
                 speakFallback(cleanText)
             }
         }
     }
 
-    private fun captureAndAnalyzeScreen(silentToast: Boolean) {
+    private fun captureAndAnalyzeScreen(mode: String, customQuestion: String?, silentToast: Boolean) {
         if (isCapturing) return
         val mp = mediaProjection ?: return
         isCapturing = true
         orbView?.activePulse = true
         if (!silentToast) {
-            Toast.makeText(this, "TFT V1.157 đang phân tích bàn đấu...", Toast.LENGTH_SHORT).show()
+            val msg = if (mode == "AUGMENT") "🃏 Đang chấm điểm 3 Lõi Công Nghệ..." else "⚡ TFT V1.157 đang soi trận đấu..."
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
         val metrics = DisplayMetrics()
@@ -631,28 +687,33 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
                     virtualDisplay?.release()
                     imageReader?.close()
-                    sendToGeminiVision(base64Img)
+                    sendToGeminiVision(base64Img, mode, customQuestion)
                 } else {
                     isCapturing = false
                     orbView?.activePulse = false
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 isCapturing = false
                 orbView?.activePulse = false
             }
         }, 260)
     }
 
-    private fun sendToGeminiVision(base64Img: String) {
+    private fun sendToGeminiVision(base64Img: String, mode: String, customQuestion: String?) {
         val apiKey = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).getString("gemini_api_key", "") ?: ""
         if (apiKey.isBlank()) {
             isCapturing = false
             orbView?.activePulse = false
-            showStructuredHud("Chưa có Gemini API Key. Mở TFT V1.157 → nhấn 🔑 Key để dán mã.")
+            if (!isVoiceOnlyMode) showStructuredHud("Chưa có Gemini API Key. Mở TFT V1.157 → nhấn 🔑 Key.", mode)
             return
         }
 
         val memoryBlock = if (recentMemory.isEmpty()) "" else "\nDiễn biến vòng trước: ${recentMemory.joinToString(" | ")}"
+        val prompt = when (mode) {
+            "AUGMENT" -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b). Người chơi đang chọn 1 trong 3 Lõi Công Nghệ trên màn hình. Hãy đọc 3 lõi và trả lời siêu ngắn bằng văn nói tiếng Việt tự nhiên (không dùng dấu * hay #):\nCHỌN LÕI: Chốt thẳng nên chọn lõi số mấy (Trái / Giữa / Phải) và tên lõi đó + lý do 1 câu.\nĐỘI HÌNH & ĐỒ: Hướng bài meta 19.1b mạnh nhất đi kèm lõi này."
+            "QA" -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b). Người chơi nhìn màn hình này và vừa hỏi bạn: \"$customQuestion\". Hãy trả lời thẳng vào câu hỏi của họ trong 2 đến 3 câu tiếng Việt tự nhiên (không dùng dấu * hay #):\nTRẢ LỜI: (giải đáp trực tiếp câu hỏi kèm lời khuyên hành động ngay lập tức)."
+            else -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b) nói chuyện tự nhiên như bạn bè leo rank (không dùng dấu * hay #). Trả lời đúng 3 dòng ngắn gọn:\nNHỊP ĐỘ: (nên lên cấp, giữ 50g hay xả tiền cứu máu)\nĐỘI HÌNH & ĐỒ: (bài meta 19.1b hợp nhất hoặc xoay bài cứu nguy + món đồ nên ghép ngay)\nMẸO XẾP BÀI: (1 mẹo xếp vị trí hoặc điều kiện mở khóa tướng Mùa 19)$memoryBlock"
+        }
 
         serviceScope.launch {
             val reply = withContext(Dispatchers.IO) {
@@ -665,43 +726,21 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                         readTimeout = 35000
                         doOutput = true
                     }
-
-                    val prompt = """
-                        Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b) đang đồng hành trực tiếp cùng người chơi bằng văn nói tiếng Việt cực kỳ tự nhiên, gần gũi, không dùng dấu * hay #.
-                        Hãy trả lời đúng 3 dòng ngắn gọn theo cấu trúc sau (mỗi dòng 1 câu súc tích):
-                        NHỊP ĐỘ: (nên lên cấp, giữ 50 vàng hay xả tiền cứu máu ngay lúc này)
-                        ĐỘI HÌNH & ĐỒ: (bài meta 19.1b hợp nhất hoặc xoay bài cứu nguy + món đồ nên ghép ngay / ưu tiên nhặt ở chợ)
-                        MẸO XẾP BÀI: (1 mẹo xếp vị trí hoặc điều kiện mở khóa tướng Mùa 19 cần làm ngay)$memoryBlock
-                    """.trimIndent()
-
                     val body = JSONObject().put(
                         "contents", JSONArray().put(
                             JSONObject().put(
                                 "parts", JSONArray()
                                     .put(JSONObject().put("text", prompt))
-                                    .put(
-                                        JSONObject().put(
-                                            "inline_data", JSONObject()
-                                                .put("mime_type", "image/jpeg")
-                                                .put("data", base64Img)
-                                        )
-                                    )
+                                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Img)))
                             )
                         )
                     )
-
                     conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                     val code = conn.responseCode
                     val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                     val respText = stream.bufferedReader().use { it.readText() }
-                    if (code !in 200..299) {
-                        "Lỗi API ($code): $respText"
-                    } else {
-                        JSONObject(respText)
-                            .getJSONArray("candidates").getJSONObject(0)
-                            .getJSONObject("content").getJSONArray("parts")
-                            .getJSONObject(0).getString("text")
-                    }
+                    if (code !in 200..299) "Lỗi API ($code): $respText"
+                    else JSONObject(respText).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
                 } catch (e: Exception) {
                     "Lỗi kết nối AI: ${e.message}"
                 }
@@ -711,11 +750,11 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             lastAnalysisText = reply
             if (!reply.startsWith("Lỗi")) {
                 if (recentMemory.size >= 3) recentMemory.removeFirst()
-                recentMemory.addLast(reply.take(120))
-                showStructuredHud(reply)
+                recentMemory.addLast(reply.take(110))
+                if (!isVoiceOnlyMode) showStructuredHud(reply, mode)
                 speakWithGeminiAiVoice(reply, apiKey)
             } else {
-                showStructuredHud(reply)
+                showStructuredHud(reply, mode)
             }
         }
     }
@@ -725,31 +764,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             background = gradBox(bgHex, "#0F172A", accentHex, 14f, 1f)
             setPadding(dp(11f), dp(8f), dp(11f), dp(8f))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(7f) }
-
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7f) }
             addView(TextView(context).apply {
-                this.text = label
-                textSize = 10f
-                letterSpacing = 0.05f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor(accentHex))
+                this.text = label; textSize = 10f; setTypeface(null, Typeface.BOLD); setTextColor(Color.parseColor(accentHex))
             })
             addView(TextView(context).apply {
-                this.text = text
-                textSize = 12f
-                setTextColor(Color.parseColor("#F1F5F9"))
-                setLineSpacing(3f, 1.16f)
-                setPadding(0, dp(3f), 0, 0)
+                this.text = text; textSize = 12f; setTextColor(Color.parseColor("#F1F5F9")); setLineSpacing(3f, 1.16f); setPadding(0, dp(3f), 0, 0)
             })
         }
     }
 
-    private fun showStructuredHud(textContent: String) {
+    private fun showStructuredHud(textContent: String, mode: String) {
         removeSideHud()
-
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         val isLandscape = screenW > screenH
@@ -758,24 +784,28 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = gradBox("#EE090E1F", "#EE131B36", "#38BDF8", 20f, 1.4f)
+            background = gradBox("#EE090E1F", "#EE17153B", "#8B5CF6", 20f, 1.4f)
             setPadding(dp(13f), dp(11f), dp(13f), dp(11f))
             elevation = 20f
             alpha = 0f
             translationX = 80f
         }
 
-        // Top Header
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(6f))
         }
 
+        val modeTitle = when (mode) {
+            "AUGMENT" -> "🃏 SOI 3 LÕI CÔNG NGHỆ"
+            "QA" -> "🎤 TRẢ LỜI HLV"
+            else -> "TFT V1.157 • 3.8 FLASH"
+        }
+
         val title = TextView(this).apply {
-            text = "TFT V1.157 • 3.8 FLASH"
+            text = modeTitle
             textSize = 11.5f
-            letterSpacing = 0.05f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#F5C451"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -791,7 +821,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setOnClickListener {
                 voiceIdx = (voiceIdx + 1) % voiceList.size
                 text = voiceList[voiceIdx].second
-                Toast.makeText(this@ScreenCaptureService, "Giọng AI: ${voiceList[voiceIdx].first} (${voiceList[voiceIdx].second})", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ScreenCaptureService, "Giọng AI: ${voiceList[voiceIdx].first}", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -816,18 +846,11 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setTextColor(Color.parseColor("#FFE4E6"))
             background = gradBox("#4C0519", "#881337", "#FB7185", 99f, 1f)
             layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(6f) }
-            setOnClickListener {
-                stopAllAudio()
-                removeSideHud()
-            }
+            setOnClickListener { stopAllAudio(); removeSideHud() }
         }
 
-        headerRow.addView(title)
-        headerRow.addView(btnVoicePick)
-        headerRow.addView(btnReplay)
-        headerRow.addView(btnClose)
+        headerRow.addView(title); headerRow.addView(btnVoicePick); headerRow.addView(btnReplay); headerRow.addView(btnClose)
 
-        // Voice Engine Status Line
         val badge = TextView(this).apply {
             text = "🎙️ Sẵn sàng giọng AI 3.8 Studio"
             textSize = 10f
@@ -836,16 +859,21 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
         voiceBadgeView = badge
 
-        // Structured Cards
         val scroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hudMaxScrollH)
         }
-        val cardsWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        val cardsWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val lines = textContent.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (lines.size >= 2 && !textContent.startsWith("Lỗi")) {
+        if (mode == "AUGMENT" && !textContent.startsWith("Lỗi")) {
+            val c1 = lines.find { it.startsWith("CHỌN", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
+            val c2 = lines.find { it.startsWith("ĐỘI HÌNH", true) }?.substringAfter(":")?.trim() ?: lines.drop(1).joinToString(" ")
+            if (c1.isNotEmpty()) cardsWrap.addView(makeMiniCard("🃏 LÕI KHUYÊN CHỌN #1", c1, "#F472B6", "#2B112B"))
+            if (c2.isNotEmpty()) cardsWrap.addView(makeMiniCard("🎯 HƯỚNG BÀI ĐI KÈM", c2, "#38BDF8", "#10203A"))
+        } else if (mode == "QA" && !textContent.startsWith("Lỗi")) {
+            val ans = textContent.replace("TRẢ LỜI:", "").trim()
+            cardsWrap.addView(makeMiniCard("🎤 HLV TRẢ LỜI", ans, "#38BDF8", "#10203A"))
+        } else if (lines.size >= 2 && !textContent.startsWith("Lỗi")) {
             val l1 = lines.find { it.startsWith("NHỊP ĐỘ", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
             val l2 = lines.find { it.startsWith("ĐỘI HÌNH", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(1).orEmpty()
             val l3 = lines.find { it.startsWith("MẸO", true) }?.substringAfter(":")?.trim() ?: lines.drop(2).joinToString(" ")
@@ -857,28 +885,15 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
 
         scroll.addView(cardsWrap)
-        container.addView(headerRow)
-        container.addView(badge)
-        container.addView(scroll)
+        container.addView(headerRow); container.addView(badge); container.addView(scroll)
 
-        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
         val params = WindowManager.LayoutParams(
-            hudWidth,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutType,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = dp(12f)
-            y = 0
-        }
+            hudWidth, WindowManager.LayoutParams.WRAP_CONTENT, layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = dp(12f); y = 0 }
 
         resultOverlayView = container
         windowManager.addView(container, params)
@@ -886,10 +901,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun removeSideHud() {
-        resultOverlayView?.let {
-            try { windowManager.removeView(it) } catch (_: Exception) {}
-            resultOverlayView = null
-        }
+        resultOverlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {}; resultOverlayView = null }
     }
 
     private fun createNotificationChannel() {
@@ -900,15 +912,11 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun buildNotification(): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
+        else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder
-            .setContentTitle("TFT V1.157 • HLV 3.8 Flash đang chạy")
-            .setContentText("Chạm biểu tượng lục giác Neon để soi trận đấu bằng giọng nói AI.")
+            .setContentTitle("TFT V1.157 Pro đang chạy nổi")
+            .setContentText("Hỗ trợ Soi trận, Soi 3 Lõi, Hỏi giọng nói 2 chiều & Chế độ Chỉ nghe.")
             .setSmallIcon(android.R.drawable.sym_def_app_icon)
             .build()
     }
@@ -917,6 +925,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         super.onDestroy()
         isAutoEnabled = false
         mainHandler.removeCallbacks(autoTickRunnable)
+        try { speechRecognizer?.destroy() } catch (_: Exception) {}
         stopAllAudio()
         fallbackTts?.shutdown()
         orbView?.release()

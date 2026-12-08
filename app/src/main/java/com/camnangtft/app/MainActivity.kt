@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startService(serviceIntent)
             }
-            Toast.makeText(this, "Đã bật HLV nổi TFT V1.157! Mở game để dùng ngay.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Đã bật HLV Pro TFT V1.157! Mở game để dùng ngay.", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(this, "Bạn đã hủy cấp quyền quay màn hình.", Toast.LENGTH_SHORT).show()
         }
@@ -72,50 +72,56 @@ class MainActivity : AppCompatActivity() {
 
         mediaProjectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
-            }
+        val permsToAsk = mutableListOf<String>()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            permsToAsk.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permsToAsk.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (permsToAsk.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, permsToAsk.toTypedArray(), 102)
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#070B16"))
+            setBackgroundColor(Color.parseColor("#F4F6FF"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
 
-        // Luxury Gaming Top Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#0E162B"), Color.parseColor("#161B38"))
+                intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#EEF2FF"))
             )
             setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
-            elevation = 10f
+            elevation = 8f
         }
 
         val brandTag = TextView(this).apply {
-            text = "⚡ TFT V1.157"
+            text = "TFT V1.157"
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FEF08A"))
+            setTextColor(Color.parseColor("#7C3AED"))
             setPadding(0, 0, dp(10f), 0)
         }
 
         val btnStartOverlay = TextView(this).apply {
-            text = "🎥 Bật HLV Nổi"
+            text = "🎥 Bật HLV Pro"
             textSize = 12f
             gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#090D1A"))
-            background = pillGradient("#F5C451", "#F59E0B", "#FEF08A")
+            setTextColor(Color.WHITE)
+            background = pillGradient("#EC4899", "#8B5CF6", "#F472B6")
             setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
-            elevation = 6f
+            elevation = 5f
             setOnClickListener { startOverlayFlow() }
         }
 
@@ -124,8 +130,8 @@ class MainActivity : AppCompatActivity() {
             textSize = 12f
             gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#E0F2FE"))
-            background = pillGradient("#1E293B", "#1E3A5F", "#38BDF8")
+            setTextColor(Color.parseColor("#0369A1"))
+            background = pillGradient("#E0F2FE", "#BAE6FD", "#38BDF8")
             setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
             setOnClickListener { showApiKeyDialog() }
         }
@@ -135,8 +141,8 @@ class MainActivity : AppCompatActivity() {
             textSize = 12f
             gravity = Gravity.CENTER
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#FFE4E6"))
-            background = pillGradient("#3F1D2B", "#4C1D35", "#FB7185")
+            setTextColor(Color.parseColor("#BE123C"))
+            background = pillGradient("#FFE4E6", "#FECDD3", "#FB7185")
             setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
             setOnClickListener {
                 stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
@@ -158,7 +164,7 @@ class MainActivity : AppCompatActivity() {
                 0,
                 1f
             )
-            setBackgroundColor(Color.parseColor("#090D1A"))
+            setBackgroundColor(Color.parseColor("#F4F6FF"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
@@ -176,10 +182,7 @@ class MainActivity : AppCompatActivity() {
     private fun startOverlayFlow() {
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Vui lòng cấp quyền 'Hiển thị trên ứng dụng khác' rồi bấm lại!", Toast.LENGTH_LONG).show()
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             startActivity(intent)
             return
         }
