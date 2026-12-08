@@ -77,7 +77,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private const val NOTIF_ID = 1157
         private const val AUTO_INTERVAL_SEC = 20
         private const val VISION_MODEL = "gemini-3.8-flash"
-        private const val FAST_VISION_MODEL = "gemini-3.5-flash-lite"
+        private const val TTS_MODEL_BACKUP = "gemini-2.5-flash-tts"
         private const val TTS_MODEL = "gemini-3.8-flash-tts"
         private const val MEMORY_TIMEOUT_MS = 12 * 60 * 1000L
     }
@@ -90,6 +90,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         Pair("Fenrir", "Nam quyết đoán")
     )
     private var voiceIdx = 0
+    // 7 independent Free-Tier Vision models (empty thinkingLevel = omit thinkingConfig for Gemini 2.0)
+    private val visionModels = listOf(
+        Pair("gemini-3.5-flash-lite", "MINIMAL"),
+        Pair("gemini-3.1-flash-lite", "MINIMAL"),
+        Pair("gemini-3.6-flash", "MINIMAL"),
+        Pair("gemini-3.8-flash", "LOW"),
+        Pair("gemini-2.5-flash-lite", "LOW"),
+        Pair("gemini-2.0-flash", ""),
+        Pair("gemini-2.0-flash-lite", "")
+    )
+    private var visionModelIdx = 0
+    private var apiKeyIdx = 0
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -111,6 +123,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private var btnAutoView: TextView? = null
     private var btnMicView: TextView? = null
     private var btnVoiceOnlyView: TextView? = null
+    private var btnNewbieView: TextView? = null
     private var resultOverlayView: View? = null
     private var voiceBadgeView: TextView? = null
 
@@ -120,6 +133,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private var isVoiceOnlyMode = false
     private var isCollapsed = false
     private var isListening = false
+    private var isNewbieMode = true
     private var autoCountdown = AUTO_INTERVAL_SEC
 
     private var lastAnalysisText = ""
@@ -283,6 +297,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val prefs = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
         voiceIdx = prefs.getInt("ai_voice_idx", 0).coerceIn(0, voiceList.lastIndex)
         isVoiceOnlyMode = prefs.getBoolean("voice_only_mode", false)
+        isNewbieMode = prefs.getBoolean("newbie_mode", true)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -360,8 +375,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FCE7F3"))
             background = gradBox("#BE185D", "#7E22CE", "#F472B6", 99f, 1f)
-            setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
             setOnClickListener { captureAndAnalyzeScreen("AUGMENT", null, silentToast = false) }
+        }
+
+        val btnItem = TextView(this).apply {
+            text = "🛠️ ĐỒ"
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FEF3C7"))
+            background = gradBox("#B45309", "#D97706", "#FBBF24", 99f, 1f)
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            setOnClickListener { captureAndAnalyzeScreen("ITEM", null, silentToast = false) }
         }
 
         val btnMic = TextView(this).apply {
@@ -386,6 +411,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
         btnAutoView = btnAuto
 
+        val btnNewbie = TextView(this).apply {
+            text = if (isNewbieMode) "🌱 MỚI" else "🏆 PRO"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isNewbieMode) "#052E16" else "#E2E8F0"))
+            background = if (isNewbieMode) gradBox("#86EFAC", "#22C55E", "#DCFCE7", 99f, 1f)
+            else gradBox("#334155", "#1E293B", "#64748B", 99f, 1f)
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            setOnClickListener { toggleNewbieMode() }
+        }
+        btnNewbieView = btnNewbie
+
         val btnVoiceOnly = TextView(this).apply {
             text = "🎧"
             textSize = 12f
@@ -402,9 +439,23 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             text = "‹"
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#94A3B8"))
-            setPadding(dp(7f), dp(2f), dp(3f), dp(2f))
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(dp(7f), dp(2f), dp(5f), dp(2f))
             setOnClickListener { setCollapsed(true) }
+        }
+
+        val btnPowerOff = TextView(this).apply {
+            text = "⏻"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFE4E6"))
+            background = gradBox("#BE123C", "#881337", "#FDA4AF", 99f, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(3f) }
+            setOnClickListener {
+                Toast.makeText(this@ScreenCaptureService, "⏻ Đã tắt HLV nổi TFT V1.157", Toast.LENGTH_SHORT).show()
+                stopSelf()
+            }
         }
 
         val lp = {
@@ -416,10 +467,13 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
         group.addView(btnScan, lp())
         group.addView(btnAugment, lp())
+        group.addView(btnItem, lp())
         group.addView(btnMic, lp())
         group.addView(btnAuto, lp())
+        group.addView(btnNewbie, lp())
         group.addView(btnVoiceOnly)
         group.addView(btnMini)
+        group.addView(btnPowerOff)
 
         rootBar.addView(orb)
         rootBar.addView(group)
@@ -479,6 +533,22 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         isCollapsed = collapse
         expandedGroup?.visibility = if (collapse) View.GONE else View.VISIBLE
         toolbarView?.setPadding(dp(if (collapse) 3f else 5f), dp(if (collapse) 3f else 4f), dp(if (collapse) 3f else 8f), dp(if (collapse) 3f else 4f))
+    }
+
+    private fun toggleNewbieMode() {
+        isNewbieMode = !isNewbieMode
+        getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putBoolean("newbie_mode", isNewbieMode).apply()
+        if (isNewbieMode) {
+            btnNewbieView?.text = "🌱 MỚI"
+            btnNewbieView?.setTextColor(Color.parseColor("#052E16"))
+            btnNewbieView?.background = gradBox("#86EFAC", "#22C55E", "#DCFCE7", 99f, 1f)
+            Toast.makeText(this, "🌱 Chế độ NGƯỜI MỚI: Bỏ thuật ngữ khó, chỉ từng bước dễ hiểu!", Toast.LENGTH_SHORT).show()
+        } else {
+            btnNewbieView?.text = "🏆 PRO"
+            btnNewbieView?.setTextColor(Color.parseColor("#E2E8F0"))
+            btnNewbieView?.background = gradBox("#334155", "#1E293B", "#64748B", 99f, 1f)
+            Toast.makeText(this, "🏆 Chế độ PRO: Phân tích chiến thuật leo rank chuyên sâu.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun toggleVoiceOnlyMode() {
@@ -680,6 +750,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             .replace("MẸO XẾP BÀI:", "")
             .replace("CHỌN LÕI:", "")
             .replace("TRẢ LỜI:", "")
+            .replace("GHÉP NGAY:", "")
+            .replace("LẮP CHO:", "")
+            .replace("MUA & XẾP:", "")
+            .replace("TIỀN & CẤP:", "")
             .replace("*", "").replace("#", "").replace("\n", ". ").trim()
 
         val voiceName = voiceList[voiceIdx].first
@@ -750,7 +824,11 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         isCapturing = true
         orbView?.activePulse = true
         if (!silentToast) {
-            val msg = if (mode == "AUGMENT") "🃏 Đang chấm điểm 3 Lõi..." else "⚡ Đang soi trận đấu..."
+            val msg = when (mode) {
+                "AUGMENT" -> "🃏 Đang chấm điểm 3 Lõi..."
+                "ITEM" -> "🛠️ Đang soi mảnh đồ góc trái..."
+                else -> if (isNewbieMode) "🌱 Đang soi & chỉ bước đi..." else "⚡ Đang soi trận đấu..."
+            }
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
@@ -803,24 +881,35 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun sendToGeminiVision(base64Img: String, mode: String, customQuestion: String?) {
-        val apiKey = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).getString("gemini_api_key", "") ?: ""
-        if (apiKey.isBlank()) {
+        val rawKeys = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).getString("gemini_api_key", "") ?: ""
+        val keyList = rawKeys.split(",", "\n", ";").map { it.trim() }.filter { it.isNotEmpty() }
+        if (keyList.isEmpty()) {
             isCapturing = false
             orbView?.activePulse = false
-            if (!isVoiceOnlyMode) showStructuredHud("Chưa có Gemini API Key. Mở TFT V1.157 → nhấn 🔑 Key.", mode)
+            if (!isVoiceOnlyMode) showStructuredHud("Chưa có Key 1.157. Mở app → nhấn 🔑 Key 1.157.", mode)
             return
         }
+        val activeTtsKey = keyList[apiKeyIdx % keyList.size]
 
         val memoryBlock = if (recentMemory.isEmpty()) "" else "\nDiễn biến vòng trước: ${recentMemory.joinToString(" | ")}"
         val prompt = when (mode) {
-            "AUGMENT" -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b). Người chơi đang chọn 1 trong 3 Lõi Công Nghệ trên màn hình. Hãy đọc 3 lõi và trả lời siêu ngắn bằng văn nói tiếng Việt tự nhiên (không dùng dấu * hay #):\nCHỌN LÕI: Chốt thẳng nên chọn lõi số mấy (Trái / Giữa / Phải) và tên lõi đó + lý do 1 câu.\nĐỘI HÌNH & ĐỒ: Hướng bài meta 19.1b mạnh nhất đi kèm lõi này."
-            "QA" -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b). Người chơi nhìn màn hình này và vừa hỏi bạn: \"$customQuestion\". Hãy trả lời thẳng vào câu hỏi của họ trong 2 đến 3 câu tiếng Việt tự nhiên (không dùng dấu * hay #):\nTRẢ LỜI: (giải đáp trực tiếp câu hỏi kèm lời khuyên hành động ngay lập tức)."
-            else -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b) nói chuyện tự nhiên như bạn bè leo rank (không dùng dấu * hay #). Trả lời đúng 3 dòng ngắn gọn:\nNHỊP ĐỘ: (nên lên cấp, giữ 50g hay xả tiền cứu máu)\nĐỘI HÌNH & ĐỒ: (bài meta 19.1b hợp nhất hoặc xoay bài cứu nguy + món đồ nên ghép ngay)\nMẸO XẾP BÀI: (1 mẹo xếp vị trí hoặc điều kiện mở khóa tướng Mùa 19)$memoryBlock"
+            "ITEM" -> "Bạn là HLV ĐTCL Mùa 19 cực kỳ dễ hiểu cho người mới chơi (không dùng thuật ngữ khó, không dùng dấu * hay #). Hãy nhìn các mảnh đồ ở góc trái và đội hình trên sân, trả lời đúng 2 dòng ngắn gọn:\nGHÉP NGAY: (gọi tên 2 mảnh đồ đang có nên kéo chồng lên nhau để thành món hoàn chỉnh nào, hoặc nếu mới có 1 mảnh thì nói nên nhặt thêm mảnh gì)\nLẮP CHO: (nên lắp món đó cho con tướng nào đang đứng trên sân, và giải thích 1 câu ngắn vì sao hợp)."
+            "AUGMENT" -> if (isNewbieMode) {
+                "Bạn là HLV ĐTCL Mùa 19 hướng dẫn người mới chơi (không dùng thuật ngữ khó, không dùng dấu * hay #). Người chơi đang chọn 1 trong 3 Lõi Công Nghệ. Trả lời đúng 2 dòng ngắn gọn:\nCHỌN LÕI: Chốt thẳng nên bấm Lõi Trái, Giữa hay Phải (ghi rõ tên Lõi) và giải thích 1 câu thật dễ hiểu.\nĐỘI HÌNH & ĐỒ: Với lõi này nên mua những tướng nào dễ chơi nhất và ghép đồ gì."
+            } else {
+                "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b). Người chơi đang chọn 1 trong 3 Lõi Công Nghệ trên màn hình. Hãy đọc 3 lõi và trả lời siêu ngắn bằng văn nói tiếng Việt tự nhiên (không dùng dấu * hay #):\nCHỌN LÕI: Chốt thẳng nên chọn lõi số mấy (Trái / Giữa / Phải) và tên lõi đó + lý do 1 câu.\nĐỘI HÌNH & ĐỒ: Hướng bài meta 19.1b mạnh nhất đi kèm lõi này."
+            }
+            "QA" -> "Bạn là HLV ĐTCL Mùa 19 nói chuyện dễ hiểu, thân thiện (không dùng dấu * hay #). Người chơi nhìn màn hình này và vừa hỏi bạn: \"$customQuestion\". Hãy trả lời thẳng vào câu hỏi của họ trong 2 đến 3 câu tiếng Việt tự nhiên:\nTRẢ LỜI: (giải đáp trực tiếp câu hỏi kèm thao tác cần làm ngay trên màn hình)."
+            else -> if (isNewbieMode) {
+                "Bạn là HLV ĐTCL Mùa 19 dạy người mới chưa biết gì về game. Tuyệt đối không dùng từ tiếng Anh khó như Fast 8, Slow Roll, Flex, Eco. Hãy nhìn cửa hàng, mảnh đồ góc trái và số vàng góc phải, trả lời đúng 3 dòng chỉ thẳng tay:\nMUA & XẾP: (nên mua con tướng nào ở ô số mấy trong cửa hàng để ghép 2 sao/kích hệ, con nào đặt hàng trên chịu đòn, con nào hàng dưới bắn)\nGHÉP ĐỒ: (nhìn góc trái xem có 2 mảnh nào kéo ghép được luôn không và lắp cho con nào)\nTIỀN & CẤP: (đang có bao nhiêu vàng, nên giữ tiền tích lên 50 vàng hay bấm nút Mua XP bên trái)$memoryBlock"
+            } else {
+                "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b) nói chuyện tự nhiên như bạn bè leo rank (không dùng dấu * hay #). Trả lời đúng 3 dòng ngắn gọn:\nNHỊP ĐỘ: (nên lên cấp, giữ 50g hay xả tiền cứu máu)\nĐỘI HÌNH & ĐỒ: (bài meta 19.1b hợp nhất hoặc xoay bài cứu nguy + món đồ nên ghép ngay)\nMẸO XẾP BÀI: (1 mẹo xếp vị trí hoặc điều kiện mở khóa tướng Mùa 19)$memoryBlock"
+            }
         }
 
-        fun callVisionOnce(modelName: String, thinkingLevel: String, readTimeoutMs: Int): Pair<Boolean, String> {
+        fun callVisionOnce(modelName: String, thinkingLevel: String, useKey: String, readTimeoutMs: Int): Pair<Boolean, String> {
             return try {
-                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey")
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$useKey")
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     setRequestProperty("Content-Type", "application/json")
@@ -828,20 +917,21 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                     readTimeout = readTimeoutMs
                     doOutput = true
                 }
-                val body = JSONObject()
-                    .put(
-                        "contents", JSONArray().put(
-                            JSONObject().put(
-                                "parts", JSONArray()
-                                    .put(JSONObject().put("text", prompt))
-                                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Img)))
-                            )
+                val body = JSONObject().put(
+                    "contents", JSONArray().put(
+                        JSONObject().put(
+                            "parts", JSONArray()
+                                .put(JSONObject().put("text", prompt))
+                                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Img)))
                         )
                     )
-                    .put(
+                )
+                if (thinkingLevel.isNotEmpty()) {
+                    body.put(
                         "generationConfig", JSONObject()
                             .put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
                     )
+                }
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -859,22 +949,36 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
         serviceScope.launch {
             val reply = withContext(Dispatchers.IO) {
-                val r1 = callVisionOnce(VISION_MODEL, "LOW", 22000)
-                if (r1.first) r1.second
-                else {
-                    // Instant fallback to ultra-fast gemini-3.5-flash-lite (MINIMAL) if 3.8 times out on mobile data
-                    val r2 = callVisionOnce(FAST_VISION_MODEL, "MINIMAL", 22000)
-                    if (r2.first) r2.second else r1.second
+                val startModel = visionModelIdx
+                val startKey = apiKeyIdx
+                visionModelIdx = (visionModelIdx + 1) % visionModels.size
+                apiKeyIdx = (apiKeyIdx + 1) % keyList.size
+                var lastErr = "Không thể kết nối AI"
+                var successText: String? = null
+                outer@ for (kOff in keyList.indices) {
+                    val useKey = keyList[(startKey + kOff) % keyList.size]
+                    for (mOff in visionModels.indices) {
+                        val (modelName, thinkLevel) = visionModels[(startModel + mOff) % visionModels.size]
+                        val res = callVisionOnce(modelName, thinkLevel, useKey, 16000)
+                        if (res.first) {
+                            successText = res.second
+                            break@outer
+                        }
+                        lastErr = res.second
+                    }
                 }
+                successText ?: if (lastErr.contains("429")) {
+                    "Đã chạm giới hạn cả 7 model AI miễn phí. Đợi 1 phút hoặc dán thêm Key Gmail khác vào nút 🔑 Key 1.157 nhé!"
+                } else lastErr
             }
             isCapturing = false
             orbView?.activePulse = false
             lastAnalysisText = reply
-            if (!reply.startsWith("Lỗi")) {
+            if (!reply.startsWith("Lỗi") && !reply.startsWith("Đã chạm")) {
                 if (recentMemory.size >= 3) recentMemory.removeFirst()
                 recentMemory.addLast(reply.take(110))
                 if (!isVoiceOnlyMode) showStructuredHud(reply, mode)
-                speakWithGeminiAiVoice(reply, apiKey)
+                speakWithGeminiAiVoice(reply, activeTtsKey)
             } else {
                 showStructuredHud(reply, mode)
             }
@@ -919,9 +1023,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
 
         val modeTitle = when (mode) {
+            "ITEM" -> "🛠️ GHÉP ĐỒ NGAY"
             "AUGMENT" -> "🃏 SOI 3 LÕI"
             "QA" -> "🎤 TRẢ LỜI"
-            else -> "TFT V1.157"
+            else -> if (isNewbieMode) "🌱 HLV NGƯỜI MỚI" else "🏆 TFT V1.157 PRO"
         }
 
         val title = TextView(this).apply {
@@ -1000,15 +1105,28 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val cardsWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val lines = textContent.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        if (mode == "AUGMENT" && !textContent.startsWith("Lỗi")) {
+        val isErr = textContent.startsWith("Lỗi") || textContent.startsWith("Đã chạm")
+        if (mode == "ITEM" && !isErr) {
+            val i1 = lines.find { it.startsWith("GHÉP", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
+            val i2 = lines.find { it.startsWith("LẮP", true) }?.substringAfter(":")?.trim() ?: lines.drop(1).joinToString(" ")
+            if (i1.isNotEmpty()) cardsWrap.addView(makeMiniCard("🛠️ KÉO GHÉP MÓN NÀY", i1, "#FBBF24", "#271B0A"))
+            if (i2.isNotEmpty()) cardsWrap.addView(makeMiniCard("🎯 LẮP CHO TƯỚNG NÀO", i2, "#38BDF8", "#10203A"))
+        } else if (mode == "AUGMENT" && !isErr) {
             val c1 = lines.find { it.startsWith("CHỌN", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
             val c2 = lines.find { it.startsWith("ĐỘI HÌNH", true) }?.substringAfter(":")?.trim() ?: lines.drop(1).joinToString(" ")
             if (c1.isNotEmpty()) cardsWrap.addView(makeMiniCard("🃏 LÕI KHUYÊN CHỌN #1", c1, "#F472B6", "#2B112B"))
             if (c2.isNotEmpty()) cardsWrap.addView(makeMiniCard("🎯 HƯỚNG BÀI ĐI KÈM", c2, "#38BDF8", "#10203A"))
-        } else if (mode == "QA" && !textContent.startsWith("Lỗi")) {
+        } else if (mode == "QA" && !isErr) {
             val ans = textContent.replace("TRẢ LỜI:", "").trim()
             cardsWrap.addView(makeMiniCard("🎤 HLV TRẢ LỜI", ans, "#38BDF8", "#10203A"))
-        } else if (lines.size >= 2 && !textContent.startsWith("Lỗi")) {
+        } else if (lines.size >= 2 && !isErr && isNewbieMode) {
+            val n1 = lines.find { it.startsWith("MUA", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
+            val n2 = lines.find { it.startsWith("GHÉP", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(1).orEmpty()
+            val n3 = lines.find { it.startsWith("TIỀN", true) }?.substringAfter(":")?.trim() ?: lines.drop(2).joinToString(" ")
+            if (n1.isNotEmpty()) cardsWrap.addView(makeMiniCard("🛒 MUA TƯỚNG & XẾP SÂN", n1, "#34D399", "#0D2626"))
+            if (n2.isNotEmpty()) cardsWrap.addView(makeMiniCard("🛠️ GHÉP ĐỒ NGAY", n2, "#FBBF24", "#271B0A"))
+            if (n3.isNotEmpty()) cardsWrap.addView(makeMiniCard("💰 TIỀN & LÊN CẤP", n3, "#38BDF8", "#10203A"))
+        } else if (lines.size >= 2 && !isErr) {
             val l1 = lines.find { it.startsWith("NHỊP ĐỘ", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(0).orEmpty()
             val l2 = lines.find { it.startsWith("ĐỘI HÌNH", true) }?.substringAfter(":")?.trim() ?: lines.getOrNull(1).orEmpty()
             val l3 = lines.find { it.startsWith("MẸO", true) }?.substringAfter(":")?.trim() ?: lines.drop(2).joinToString(" ")
