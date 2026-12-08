@@ -32,27 +32,57 @@
     };
   </script>
   <style>
-    html, body {
-      background-color: #F4F6FF;
+    html {
+      background-color: #EEF2FF;
+      overflow-x: hidden;
+    }
+    body {
+      background-color: transparent !important;
       color: #0F172A;
       font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
     }
-    /* Full-screen Random LoL Female Champion Skin Wallpaper */
+    button, a, select, input {
+      touch-action: manipulation;
+    }
+    #back-to-top-btn {
+      position: fixed;
+      right: 16px;
+      bottom: 22px;
+      z-index: 40;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(12px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    #back-to-top-btn.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    /* Full-screen Random LoL Female Champion Skin Wallpaper (Fixed z-index!) */
     #skin-wallpaper-bg {
       position: fixed;
       inset: 0;
-      z-index: -2;
+      z-index: 0;
       background-size: cover;
-      background-position: center top;
-      transition: background-image 0.7s ease, opacity 0.5s ease;
+      background-position: center 20%;
+      background-repeat: no-repeat;
+      transition: opacity 0.35s ease;
+      will-change: opacity;
+      pointer-events: none;
     }
     #skin-wallpaper-veil {
       position: fixed;
       inset: 0;
-      z-index: -1;
-      background: linear-gradient(180deg, rgba(248, 250, 255, 0.72) 0%, rgba(244, 246, 255, 0.84) 45%, rgba(241, 245, 255, 0.90) 100%);
-      backdrop-filter: blur(4px);
+      z-index: 1;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 246, 255, 0.58) 55%, rgba(238, 242, 255, 0.72) 100%);
+      pointer-events: none;
+    }
+    header, main, footer {
+      position: relative;
+      z-index: 2;
     }
     /* Bright Luminous Frosted-Glass Overrides */
     body.light-theme {
@@ -60,12 +90,12 @@
     }
     body.light-theme header {
       border-bottom: 1px solid rgba(124, 58, 237, 0.16) !important;
-      background: linear-gradient(180deg, rgba(255,255,255,0.68), rgba(248,250,255,0.88)) !important;
+      background: linear-gradient(180deg, rgba(255,255,255,0.48), rgba(248,250,255,0.70)) !important;
       backdrop-filter: blur(10px);
     }
     body.light-theme .glass-panel {
-      background: rgba(255, 255, 255, 0.86) !important;
-      backdrop-filter: blur(16px);
+      background: rgba(255, 255, 255, 0.78) !important;
+      backdrop-filter: blur(8px);
       border: 1px solid rgba(139, 92, 246, 0.22) !important;
       box-shadow: 0 10px 30px -10px rgba(79, 70, 229, 0.15) !important;
       color: #0F172A !important;
@@ -131,7 +161,7 @@
     }
     .glass-panel {
       background: rgba(17, 24, 43, 0.88);
-      backdrop-filter: blur(12px);
+      backdrop-filter: blur(8px);
       border: 1px solid rgba(56, 189, 248, 0.14);
     }
     .gold-glow {
@@ -1949,8 +1979,19 @@
       if (Array.isArray(savedFavs)) state.favorites = savedFavs;
       const savedUnlocks = JSON.parse(localStorage.getItem('tft19_unlocks') || '[]');
       if (Array.isArray(savedUnlocks)) state.checkedUnlocks = savedUnlocks;
-      const savedKey = localStorage.getItem('tft19_gemini_key') || '';
+      let savedKey = localStorage.getItem('tft19_gemini_key') || '';
+      if (!savedKey && window.AndroidBridge && typeof window.AndroidBridge.getApiKey === 'function') {
+        savedKey = window.AndroidBridge.getApiKey() || '';
+        if (savedKey) localStorage.setItem('tft19_gemini_key', savedKey);
+      }
       if (savedKey) document.getElementById('gemini-api-key').value = savedKey;
+      window.syncKeyFromAndroid = function(k) {
+        if (typeof k === 'string') {
+          try { localStorage.setItem('tft19_gemini_key', k); } catch (e) {}
+          const inp = document.getElementById('gemini-api-key');
+          if (inp) inp.value = k;
+        }
+      };
     } catch (e) {}
 
     let oddsChart = null;
@@ -2460,7 +2501,10 @@
         return;
       }
 
-      try { localStorage.setItem('tft19_gemini_key', key); } catch (e) {}
+      try { localStorage.setItem('tft19_gemini_key', key);
+        if (window.AndroidBridge && typeof window.AndroidBridge.saveApiKey === 'function') {
+          try { window.AndroidBridge.saveApiKey(key); } catch (e) {}
+        } } catch (e) {}
 
       statusEl.className = 'block rounded-lg bg-sky-500/15 px-3 py-2 text-xs text-sky-200';
       statusEl.textContent = '⏳ Đang gửi ảnh tới Gemini 3.5 Flash-Lite để phân tích bàn đấu ĐTCL Mùa 19...';
@@ -2473,7 +2517,7 @@
 4. Mẹo xếp bài & điều kiện mở khóa tướng cần lưu ý.`;
 
       try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3728,38 +3772,92 @@
       `;
     }
 
-    // --- 6. Random LoL Female Champion Skin Wallpaper Engine (Riot Data Dragon) ---
+    // --- 6. Random LoL Female Champion Skin Wallpaper Engine (Instant Built-in + Riot Data Dragon) ---
     const FEMALE_CHAMPS = [
-      { id: 'Ahri', label: 'Ahri' },
-      { id: 'Lux', label: 'Lux' },
-      { id: 'Seraphine', label: 'Seraphine' },
-      { id: 'Kaisa', label: "Kai'Sa" },
-      { id: 'Irelia', label: 'Irelia' },
-      { id: 'Sona', label: 'Sona' },
-      { id: 'Evelynn', label: 'Evelynn' },
-      { id: 'Gwen', label: 'Gwen' },
-      { id: 'Syndra', label: 'Syndra' },
-      { id: 'MissFortune', label: 'Miss Fortune' },
-      { id: 'Akali', label: 'Akali' },
-      { id: 'Caitlyn', label: 'Caitlyn' }
+      { id: 'Ahri', label: 'Ahri' }, { id: 'Lux', label: 'Lux' }, { id: 'Seraphine', label: 'Seraphine' },
+      { id: 'Kaisa', label: "Kai'Sa" }, { id: 'Irelia', label: 'Irelia' }, { id: 'Sona', label: 'Sona' },
+      { id: 'Evelynn', label: 'Evelynn' }, { id: 'Gwen', label: 'Gwen' }, { id: 'Syndra', label: 'Syndra' },
+      { id: 'MissFortune', label: 'Miss Fortune' }, { id: 'Akali', label: 'Akali' }, { id: 'Caitlyn', label: 'Caitlyn' }
     ];
 
-    let skinPool = FEMALE_CHAMPS.map(c => ({
-      name: `${c.label} Mặc Định`,
-      url: `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${c.id}_0.jpg`
-    }));
+    let skinPool = [
+      { name: 'Ahri Hoa Linh Lục Địa', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_27.jpg' },
+      { name: 'Ahri K/DA ALL OUT', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_28.jpg' },
+      { name: 'Ahri Vệ Binh Tinh Tú', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Ahri_14.jpg' },
+      { name: 'Lux Thập Đại Nguyên Tố', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Lux_7.jpg' },
+      { name: 'Lux Vũ Trụ', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Lux_17.jpg' },
+      { name: 'Lux Vệ Binh Tinh Tú', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Lux_6.jpg' },
+      { name: 'Seraphine K/DA ALL OUT', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Seraphine_1.jpg' },
+      { name: 'Seraphine Khúc Nhạc Biển Xanh', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Seraphine_15.jpg' },
+      { name: "Kai'Sa K/DA ALL OUT", url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Kaisa_16.jpg' },
+      { name: "Kai'Sa Vệ Binh Tinh Tú", url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Kaisa_40.jpg' },
+      { name: 'Irelia Thánh Kiếm', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Irelia_6.jpg' },
+      { name: 'Irelia Thần Thoại', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Irelia_37.jpg' },
+      { name: 'Sona Vệ Binh Tinh Tú', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Sona_35.jpg' },
+      { name: 'Evelynn K/DA ALL OUT', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Evelynn_15.jpg' },
+      { name: 'Gwen Quán Trà Ngọt Ngào', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Gwen_11.jpg' },
+      { name: 'Gwen Mặc Định', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Gwen_0.jpg' },
+      { name: 'Syndra Hoa Linh Lục Địa', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Syndra_34.jpg' },
+      { name: 'Miss Fortune Thỏ Chiến Binh', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/MissFortune_31.jpg' },
+      { name: 'Akali K/DA ALL OUT', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Akali_32.jpg' },
+      { name: 'Caitlyn Học Viện Chiến Binh', url: 'https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Caitlyn_29.jpg' }
+    ];
+    let lastSkinIdx = -1;
     let isLightMode = true;
 
-    function applyRandomSkinWallpaper(notify) {
-      if (!skinPool.length) return;
-      const pick = skinPool[Math.floor(Math.random() * skinPool.length)];
+    function setSkinWallpaper(pick, notify) {
       const bg = document.getElementById('skin-wallpaper-bg');
       const lbl = document.getElementById('skin-name-label');
+      if (notify) lbl.textContent = 'Đang tải nền...';
       const img = new Image();
       img.onload = () => {
-        bg.style.backgroundImage = `url("${pick.url}")`;
-        lbl.textContent = pick.name;
-        if (notify) showToast(`🌸 Nền mới: ${pick.name}`);
+        bg.style.opacity = '0.35';
+        requestAnimationFrame(() => {
+          bg.style.backgroundImage = `url("${pick.url}")`;
+          bg.style.opacity = '1';
+          lbl.textContent = pick.name;
+          try { localStorage.setItem('tft19_wallpaper', JSON.stringify(pick)); } catch (e) {}
+          if (notify) showToast(`🌸 Hình nền: ${pick.name}`);
+        });
+      };
+      img.onerror = () => {
+        applyRandomSkinWallpaper(notify, 1);
+      };
+      img.src = pick.url;
+    }
+
+    function applyRandomSkinWallpaper(notify, retryCount = 0) {
+      if (!skinPool.length || retryCount > 5) return;
+      if (!notify && retryCount === 0) {
+        try {
+          const savedWp = JSON.parse(localStorage.getItem('tft19_wallpaper') || 'null');
+          if (savedWp && savedWp.url && savedWp.name) {
+            setSkinWallpaper(savedWp, false);
+            return;
+          }
+        } catch (e) {}
+      }
+      let idx = Math.floor(Math.random() * skinPool.length);
+      if (skinPool.length > 1 && idx === lastSkinIdx) idx = (idx + 1) % skinPool.length;
+      lastSkinIdx = idx;
+      const pick = skinPool[idx];
+      const bg = document.getElementById('skin-wallpaper-bg');
+      const lbl = document.getElementById('skin-name-label');
+      if (notify && retryCount === 0) lbl.textContent = 'Đang tải nền...';
+
+      const img = new Image();
+      img.onload = () => {
+        bg.style.opacity = '0.35';
+        requestAnimationFrame(() => {
+          bg.style.backgroundImage = `url("${pick.url}")`;
+          bg.style.opacity = '1';
+          lbl.textContent = pick.name;
+          try { localStorage.setItem('tft19_wallpaper', JSON.stringify(pick)); } catch (e) {}
+          if (notify) showToast(`🌸 Hình nền: ${pick.name}`);
+        });
+      };
+      img.onerror = () => {
+        applyRandomSkinWallpaper(notify, retryCount + 1);
       };
       img.src = pick.url;
     }
@@ -3770,7 +3868,7 @@
         if (!verRes.ok) return;
         const versions = await verRes.json();
         const latestVer = versions[0];
-        const chosen = [...FEMALE_CHAMPS].sort(() => Math.random() - 0.5).slice(0, 5);
+        const chosen = [...FEMALE_CHAMPS].sort(() => Math.random() - 0.5).slice(0, 4);
         const results = await Promise.all(chosen.map(async c => {
           try {
             const r = await fetch(`https://ddragon.leagueoflegends.com/cdn/${latestVer}/data/vi_VN/champion/${c.id}.json`);
@@ -3783,31 +3881,43 @@
             }));
           } catch (e) { return []; }
         }));
-        const allSkins = results.flat();
-        if (allSkins.length > 0) {
-          skinPool = allSkins;
-          initRankControls();
-    renderRankTracker();
-    applyRandomSkinWallpaper(false);
-        }
+        const extra = results.flat();
+        if (extra.length > 0) skinPool = [...skinPool, ...extra];
       } catch (e) {}
     }
 
     document.getElementById('random-skin-btn').addEventListener('click', () => applyRandomSkinWallpaper(true));
 
-    document.getElementById('toggle-theme-btn').addEventListener('click', () => {
-      isLightMode = !isLightMode;
+    function applyThemeMode(light) {
+      isLightMode = light;
       document.body.classList.toggle('light-theme', isLightMode);
       const veil = document.getElementById('skin-wallpaper-veil');
       const icon = document.getElementById('theme-icon');
       if (isLightMode) {
-        veil.style.background = 'linear-gradient(180deg, rgba(248, 250, 255, 0.72) 0%, rgba(244, 246, 255, 0.84) 45%, rgba(241, 245, 255, 0.90) 100%)';
+        veil.style.background = 'linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(244, 246, 255, 0.58) 55%, rgba(238, 242, 255, 0.72) 100%)';
         icon.textContent = '☀️ Sáng';
       } else {
-        veil.style.background = 'linear-gradient(180deg, rgba(9, 13, 26, 0.72) 0%, rgba(9, 13, 26, 0.86) 50%, rgba(9, 13, 26, 0.94) 100%)';
+        veil.style.background = 'linear-gradient(180deg, rgba(9, 13, 26, 0.52) 0%, rgba(9, 13, 26, 0.74) 55%, rgba(9, 13, 26, 0.88) 100%)';
         icon.textContent = '🌙 Tối';
       }
-    });
+      try { localStorage.setItem('tft19_theme', isLightMode ? 'light' : 'dark'); } catch (e) {}
+    }
+
+    try {
+      const savedTheme = localStorage.getItem('tft19_theme');
+      if (savedTheme === 'dark') applyThemeMode(false);
+    } catch (e) {}
+
+    document.getElementById('toggle-theme-btn').addEventListener('click', () => applyThemeMode(!isLightMode));
+
+    // Back-to-top button (passive scroll listener for 60fps mobile scrolling)
+    const bttBtn = document.getElementById('back-to-top-btn');
+    if (bttBtn) {
+      window.addEventListener('scroll', () => {
+        bttBtn.classList.toggle('show', window.scrollY > 360);
+      }, { passive: true });
+      bttBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    }
 
     // --- 7. Personal Rank & Match History Tracker ---
     let rankLogs = [];
@@ -3992,5 +4102,9 @@
     loadOfficialRiotFemaleSkins();
     lucide.createIcons();
   </script>
+
+  <button id="back-to-top-btn" aria-label="Lên đầu trang" class="flex h-11 w-11 items-center justify-center rounded-full border border-violet-400/50 bg-gradient-to-br from-pink-500 to-violet-600 text-lg font-bold text-white shadow-lg">
+    ↑
+  </button>
 </body>
 </html>
