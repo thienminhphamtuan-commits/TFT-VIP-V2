@@ -716,7 +716,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setHintTextColor(Color.parseColor("#94A3B8"))
             setTextColor(Color.WHITE)
             textSize = 12f
-            singleLine = true
+            setSingleLine(true)
             background = gradBox("#090D1A", "#111827", "#64748B", 12f, 1f)
             setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f) }
