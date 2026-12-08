@@ -47,6 +47,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -82,23 +83,16 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private const val MEMORY_TIMEOUT_MS = 12 * 60 * 1000L
     }
 
-    private val voiceList = listOf(
-        Pair("Kore", "Nữ ấm áp"),
-        Pair("Aoede", "Nữ dịu dàng"),
-        Pair("Puck", "Nam sôi nổi"),
-        Pair("Charon", "Nam trầm ấm"),
-        Pair("Fenrir", "Nam quyết đoán")
-    )
-    private var voiceIdx = 0
+    private val fixedFemaleVoice = "Kore" // 1 giọng nữ ấm áp, nhẹ nhàng duy nhất
     // 7 independent Free-Tier Vision models (empty thinkingLevel = omit thinkingConfig for Gemini 2.0)
     private val visionModels = listOf(
         Pair("gemini-3.5-flash-lite", "MINIMAL"),
         Pair("gemini-3.1-flash-lite", "MINIMAL"),
+        Pair("gemini-2.0-flash-lite", ""),
         Pair("gemini-3.6-flash", "MINIMAL"),
-        Pair("gemini-3.8-flash", "LOW"),
         Pair("gemini-2.5-flash-lite", "LOW"),
         Pair("gemini-2.0-flash", ""),
-        Pair("gemini-2.0-flash-lite", "")
+        Pair("gemini-3.8-flash", "LOW")
     )
     private var visionModelIdx = 0
     private var apiKeyIdx = 0
@@ -122,21 +116,23 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private var expandedGroup: LinearLayout? = null
     private var btnAutoView: TextView? = null
     private var btnMicView: TextView? = null
-    private var btnVoiceOnlyView: TextView? = null
+    private var btnHudToggleView: TextView? = null
     private var btnNewbieView: TextView? = null
     private var resultOverlayView: View? = null
+    private var quickAskOverlayView: View? = null
     private var voiceBadgeView: TextView? = null
 
     private var isCapturing = false
     private var isAutoEnabled = false
     private var isVoiceEnabled = true
-    private var isVoiceOnlyMode = false
+    private var isHudEnabled = true
     private var isCollapsed = false
     private var isListening = false
     private var isNewbieMode = true
     private var autoCountdown = AUTO_INTERVAL_SEC
 
     private var lastAnalysisText = ""
+    private var lastAnalysisMode = "NORMAL"
     private var lastAudioFile: File? = null
     private var lastCapturedBase64: String? = null
     private var lastCapturedTime = 0L
@@ -259,7 +255,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val res = fallbackTts?.setLanguage(Locale("vi", "VN"))
             fallbackTtsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
-            fallbackTts?.setSpeechRate(1.05f)
+            fallbackTts?.setSpeechRate(0.96f)
+            fallbackTts?.setPitch(1.06f)
         }
     }
 
@@ -295,8 +292,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
 
         val prefs = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
-        voiceIdx = prefs.getInt("ai_voice_idx", 0).coerceIn(0, voiceList.lastIndex)
-        isVoiceOnlyMode = prefs.getBoolean("voice_only_mode", false)
+        isHudEnabled = prefs.getBoolean("hud_enabled", true)
         isNewbieMode = prefs.getBoolean("newbie_mode", true)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
@@ -397,6 +393,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             background = gradBox("#0369A1", "#1D4ED8", "#38BDF8", 99f, 1f)
             setPadding(dp(9f), dp(6f), dp(9f), dp(6f))
             setOnClickListener { startVoiceQuestion() }
+            setOnLongClickListener { showQuickAskPanel(); true }
         }
         btnMicView = btnMic
 
@@ -423,17 +420,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
         btnNewbieView = btnNewbie
 
-        val btnVoiceOnly = TextView(this).apply {
-            text = "🎧"
-            textSize = 12f
+        val btnHudToggle = TextView(this).apply {
+            text = if (isHudEnabled) "📋 BẢNG" else "📋 ẨN"
+            textSize = 10f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(if (isVoiceOnlyMode) "#090D1A" else "#CBD5E1"))
-            background = if (isVoiceOnlyMode) gradBox("#34D399", "#10B981", "#A7F3D0", 99f, 1f)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(if (isHudEnabled) "#090D1A" else "#CBD5E1"))
+            background = if (isHudEnabled) gradBox("#38BDF8", "#0EA5E9", "#BAE6FD", 99f, 1f)
             else gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
-            layoutParams = LinearLayout.LayoutParams(dp(28f), dp(28f)).apply { marginStart = dp(5f) }
-            setOnClickListener { toggleVoiceOnlyMode() }
+            setPadding(dp(8f), dp(6f), dp(8f), dp(6f))
+            setOnClickListener { toggleHudPanel() }
         }
-        btnVoiceOnlyView = btnVoiceOnly
+        btnHudToggleView = btnHudToggle
 
         val btnMini = TextView(this).apply {
             text = "‹"
@@ -471,7 +469,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         group.addView(btnMic, lp())
         group.addView(btnAuto, lp())
         group.addView(btnNewbie, lp())
-        group.addView(btnVoiceOnly)
+        group.addView(btnHudToggle, lp())
         group.addView(btnMini)
         group.addView(btnPowerOff)
 
@@ -551,31 +549,48 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun toggleVoiceOnlyMode() {
-        isVoiceOnlyMode = !isVoiceOnlyMode
-        getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putBoolean("voice_only_mode", isVoiceOnlyMode).apply()
-        if (isVoiceOnlyMode) {
-            removeSideHud()
-            btnVoiceOnlyView?.setTextColor(Color.parseColor("#090D1A"))
-            btnVoiceOnlyView?.background = gradBox("#34D399", "#10B981", "#A7F3D0", 99f, 1f)
-            Toast.makeText(this, "🎧 Chế độ CHỈ NGHE: AI chỉ đọc qua loa, không hiện bảng che màn hình!", Toast.LENGTH_SHORT).show()
+    private fun toggleHudPanel() {
+        isHudEnabled = !isHudEnabled
+        getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putBoolean("hud_enabled", isHudEnabled).apply()
+        if (isHudEnabled) {
+            btnHudToggleView?.text = "📋 BẢNG"
+            btnHudToggleView?.setTextColor(Color.parseColor("#090D1A"))
+            btnHudToggleView?.background = gradBox("#38BDF8", "#0EA5E9", "#BAE6FD", 99f, 1f)
+            if (lastAnalysisText.isNotBlank()) {
+                showStructuredHud(lastAnalysisText, lastAnalysisMode)
+            } else {
+                Toast.makeText(this, "📋 Đã BẬT bảng thông tin (bấm SOI để xem).", Toast.LENGTH_SHORT).show()
+            }
         } else {
-            btnVoiceOnlyView?.setTextColor(Color.parseColor("#CBD5E1"))
-            btnVoiceOnlyView?.background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
-            Toast.makeText(this, "Đã bật lại bảng HUD hiển thị chữ.", Toast.LENGTH_SHORT).show()
+            removeSideHud()
+        removeQuickAskPanel()
+            btnHudToggleView?.text = "📋 ẨN"
+            btnHudToggleView?.setTextColor(Color.parseColor("#CBD5E1"))
+            btnHudToggleView?.background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
+            Toast.makeText(this, "📋 Đã ẨN bảng thông tin (chỉ nghe giọng đọc).", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun startVoiceQuestion() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "Hãy mở app TFT V1.157 và cấp quyền Micro để hỏi bằng giọng nói!", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Chưa có quyền Micro — mở bảng Hỏi Nhanh để chọn hoặc gõ câu hỏi!", Toast.LENGTH_SHORT).show()
+            showQuickAskPanel()
             return
         }
-        if (isListening) return
+        if (isListening) {
+            try { speechRecognizer?.stopListening() } catch (_: Exception) {}
+            resetMicButton()
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "Máy chưa bật Google Giọng nói — dùng bảng Hỏi Nhanh nhé!", Toast.LENGTH_SHORT).show()
+            showQuickAskPanel()
+            return
+        }
         stopAllAudio()
         isListening = true
         orbView?.activePulse = true
-        btnMicView?.text = "🔴 NGHE..."
+        btnMicView?.text = "🔴 NÓI..."
         btnMicView?.background = gradBox("#E11D48", "#BE123C", "#FDA4AF", 99f, 1f)
 
         try {
@@ -583,7 +598,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
-                        Toast.makeText(this@ScreenCaptureService, "🎤 Hãy nói câu hỏi của bạn...", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@ScreenCaptureService, "🎤 Đang nghe... Hãy nói câu hỏi!", Toast.LENGTH_SHORT).show()
                     }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
@@ -591,7 +606,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                     override fun onEndOfSpeech() { resetMicButton() }
                     override fun onError(error: Int) {
                         resetMicButton()
-                        Toast.makeText(this@ScreenCaptureService, "Chưa nghe rõ câu hỏi, bấm 🎤 HỎI lại nhé!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@ScreenCaptureService, "Mic không nghe rõ — mở bảng Hỏi Nhanh cho tiện!", Toast.LENGTH_SHORT).show()
+                        showQuickAskPanel()
                     }
                     override fun onResults(results: Bundle?) {
                         resetMicButton()
@@ -600,6 +616,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                         if (!question.isNullOrBlank()) {
                             Toast.makeText(this@ScreenCaptureService, "Bạn hỏi: $question", Toast.LENGTH_SHORT).show()
                             captureAndAnalyzeScreen("QA", question, silentToast = true)
+                        } else {
+                            showQuickAskPanel()
                         }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
@@ -609,13 +627,131 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             speechRecognizer?.startListening(intent)
         } catch (e: Exception) {
             resetMicButton()
-            Toast.makeText(this, "Thiết bị không hỗ trợ nhận giọng nói nền.", Toast.LENGTH_SHORT).show()
+            showQuickAskPanel()
         }
+    }
+
+    private fun removeQuickAskPanel() {
+        quickAskOverlayView?.let { try { windowManager.removeView(it) } catch (_: Exception) {}; quickAskOverlayView = null }
+    }
+
+    private fun showQuickAskPanel() {
+        removeQuickAskPanel()
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val panelW = if (screenW > screenH) (screenW * 0.44).toInt() else (screenW * 0.88).toInt()
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = gradBox("#F20B1024", "#F21E1B4B", "#38BDF8", 18f, 1.4f)
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            elevation = 24f
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8f))
+        }
+        val title = TextView(this).apply {
+            text = "💬 HỎI NHANH HLV (1 CHẠM)"
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#38BDF8"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFE4E6"))
+            background = gradBox("#4C0519", "#881337", "#FB7185", 99f, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(24f), dp(24f))
+            setOnClickListener { removeQuickAskPanel() }
+        }
+        topRow.addView(title); topRow.addView(closeBtn)
+
+        val presets = listOf(
+            "Ghép đồ gì từ các mảnh đang có?" to "🛠️ Ghép đồ gì?",
+            "Trong shop nên mua con tướng nào?" to "🛒 Mua con nào?",
+            "Nên giữ tiền hay bấm Mua XP?" to "💰 Giữ tiền hay lên cấp?",
+            "Xếp vị trí tướng trên sân thế nào?" to "♟️ Xếp bài sao?"
+        )
+        val gridRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(6f)) }
+        val gridRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(8f)) }
+
+        presets.forEachIndexed { i, (fullQ, shortLabel) ->
+            val chip = TextView(this).apply {
+                text = shortLabel
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#E0F2FE"))
+                background = gradBox("#0C4A6E", "#1E3A8A", "#38BDF8", 12f, 1f)
+                setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
+                setOnClickListener {
+                    removeQuickAskPanel()
+                    captureAndAnalyzeScreen("QA", fullQ, silentToast = false)
+                }
+            }
+            val lpChip = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (i % 2 == 0) marginEnd = dp(6f)
+            }
+            if (i < 2) gridRow1.addView(chip, lpChip) else gridRow2.addView(chip, lpChip)
+        }
+
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val edit = EditText(this).apply {
+            hint = "Hoặc gõ câu hỏi bất kỳ..."
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            singleLine = true
+            background = gradBox("#090D1A", "#111827", "#64748B", 12f, 1f)
+            setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6f) }
+        }
+        val sendBtn = TextView(this).apply {
+            text = "Gửi"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = gradBox("#EC4899", "#8B5CF6", "#F472B6", 12f, 1f)
+            setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+            setOnClickListener {
+                val q = edit.text.toString().trim()
+                if (q.isNotEmpty()) {
+                    removeQuickAskPanel()
+                    captureAndAnalyzeScreen("QA", q, silentToast = false)
+                }
+            }
+        }
+        inputRow.addView(edit); inputRow.addView(sendBtn)
+
+        card.addView(topRow); card.addView(gridRow1); card.addView(gridRow2); card.addView(inputRow)
+
+        val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+
+        // Focusable window so soft keyboard works smoothly if user taps EditText
+        val params = WindowManager.LayoutParams(
+            panelW, WindowManager.LayoutParams.WRAP_CONTENT, layoutType,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.CENTER }
+
+        quickAskOverlayView = card
+        windowManager.addView(card, params)
     }
 
     private fun resetMicButton() {
@@ -689,42 +825,37 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         fallbackTts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "tft_fallback")
     }
 
-    private fun callGeminiTts(cleanText: String, apiKey: String, voiceName: String, usePrebuiltSchema: Boolean): Pair<File?, String> {
+    private fun callGeminiTts(cleanText: String, apiKey: String, ttsModel: String): Pair<File?, String> {
         return try {
-            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$TTS_MODEL:generateContent?key=$apiKey")
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$ttsModel:generateContent?key=$apiKey")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
-                connectTimeout = 15000
-                readTimeout = 28000
+                connectTimeout = 6000
+                readTimeout = 12000
                 doOutput = true
-            }
-
-            val partObj = JSONObject().put("text", cleanText)
-            val voiceCfg = if (usePrebuiltSchema) {
-                JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voiceName))
-            } else {
-                partObj.put("speechMetadata", JSONObject().put(
-                    "style",
-                    "warm, expressive, natural Vietnamese esports coach speaking fluently with human cadence and encouraging tone"
-                ))
-                JSONObject().put("voice", voiceName)
             }
 
             val body = JSONObject()
                 .put("contents", JSONArray().put(
-                    JSONObject().put("role", "user").put("parts", JSONArray().put(partObj))
+                    JSONObject().put("role", "user").put("parts", JSONArray().put(
+                        JSONObject().put("text", cleanText)
+                    ))
                 ))
                 .put("generationConfig", JSONObject()
                     .put("responseModalities", JSONArray().put("AUDIO"))
-                    .put("speechConfig", JSONObject().put("voiceConfig", voiceCfg))
+                    .put("speechConfig", JSONObject().put(
+                        "voiceConfig", JSONObject().put(
+                            "prebuiltVoiceConfig", JSONObject().put("voiceName", fixedFemaleVoice)
+                        )
+                    ))
                 )
 
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                return Pair(null, "HTTP $code: ${err.take(80)}")
+                return Pair(null, "HTTP $code: ${err.take(60)}")
             }
 
             val respText = conn.inputStream.bufferedReader().use { it.readText() }
@@ -734,7 +865,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
             val inlineObj = part.optJSONObject("inlineData") ?: part.optJSONObject("inline_data")
             val base64Audio = inlineObj?.optString("data") ?: return Pair(null, "No audio")
-            val outFile = File(cacheDir, "tft_v1157_studio.wav")
+            val outFile = File(cacheDir, "tft_v1157_kore.wav")
             outFile.writeBytes(Base64.decode(base64Audio, Base64.DEFAULT))
             Pair(outFile, "OK")
         } catch (e: Exception) {
@@ -742,7 +873,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun speakWithGeminiAiVoice(textToSpeak: String, apiKey: String) {
+    private fun speakWithGeminiAiVoice(textToSpeak: String, keyList: List<String>) {
         if (!isVoiceEnabled) return
         val cleanText = textToSpeak
             .replace("NHỊP ĐỘ:", "")
@@ -756,22 +887,33 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             .replace("TIỀN & CẤP:", "")
             .replace("*", "").replace("#", "").replace("\n", ". ").trim()
 
-        val voiceName = voiceList[voiceIdx].first
-        voiceBadgeView?.text = "⏳ Đang tạo giọng AI 3.8 Studio..."
+        voiceBadgeView?.text = "🎙️ Đang đọc giọng nữ ấm áp..."
 
         serviceScope.launch {
             val result = withContext(Dispatchers.IO) {
-                val r1 = callGeminiTts(cleanText, apiKey, voiceName, usePrebuiltSchema = false)
-                if (r1.first != null) r1 else callGeminiTts(cleanText, apiKey, voiceName, usePrebuiltSchema = true)
+                val ttsModels = listOf(TTS_MODEL, TTS_MODEL_BACKUP)
+                var best: Pair<File?, String> = Pair(null, "Error")
+                outer@ for (k in keyList) {
+                    for (tm in ttsModels) {
+                        val r = callGeminiTts(cleanText, k, tm)
+                        if (r.first != null) {
+                            best = r
+                            break@outer
+                        }
+                        best = r
+                    }
+                }
+                best
             }
             if (result.first != null && isVoiceEnabled) {
                 lastAudioFile = result.first
-                voiceBadgeView?.text = "🎙️ Giọng AI 3.8 Studio ($voiceName)"
+                voiceBadgeView?.text = "🎙️ Giọng nữ ấm áp ($fixedFemaleVoice)"
                 voiceBadgeView?.setTextColor(Color.parseColor("#34D399"))
                 playAudioFile(result.first!!)
             } else {
-                voiceBadgeView?.text = "⚠️ Giọng máy (${result.second.take(32)})"
-                voiceBadgeView?.setTextColor(Color.parseColor("#FBBF24"))
+                // Smooth instant fallback to device Vietnamese voice without scary error message
+                voiceBadgeView?.text = "🔊 Đang đọc giọng thiết bị"
+                voiceBadgeView?.setTextColor(Color.parseColor("#7DD3FC"))
                 speakFallback(cleanText)
             }
         }
@@ -788,9 +930,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val rawW = metrics.widthPixels
         val rawH = metrics.heightPixels
         val scale = if (rawW > rawH) {
-            minOf(0.5f, 960f / rawW.coerceAtLeast(1))
+            minOf(0.45f, 720f / rawW.coerceAtLeast(1))
         } else {
-            minOf(0.5f, 640f / rawW.coerceAtLeast(1))
+            minOf(0.45f, 540f / rawW.coerceAtLeast(1))
         }
         captureW = (rawW * scale).toInt().coerceAtLeast(480)
         captureH = (rawH * scale).toInt().coerceAtLeast(320)
@@ -859,7 +1001,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                     bmp.recycle()
 
                     val baos = ByteArrayOutputStream()
-                    cropped.compress(Bitmap.CompressFormat.JPEG, 68, baos)
+                    cropped.compress(Bitmap.CompressFormat.JPEG, 62, baos)
                     cropped.recycle()
                     val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
                     lastCapturedBase64 = encoded
@@ -886,10 +1028,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         if (keyList.isEmpty()) {
             isCapturing = false
             orbView?.activePulse = false
-            if (!isVoiceOnlyMode) showStructuredHud("Chưa có Key 1.157. Mở app → nhấn 🔑 Key 1.157.", mode)
+            if (isHudEnabled) showStructuredHud("Chưa có Key 1.157. Mở app → nhấn 🔑 Key 1.157.", mode)
             return
         }
-        val activeTtsKey = keyList[apiKeyIdx % keyList.size]
+        lastAnalysisMode = mode
 
         val memoryBlock = if (recentMemory.isEmpty()) "" else "\nDiễn biến vòng trước: ${recentMemory.joinToString(" | ")}"
         val prompt = when (mode) {
@@ -913,25 +1055,25 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                 val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     setRequestProperty("Content-Type", "application/json")
-                    connectTimeout = 12000
+                    connectTimeout = 5000
                     readTimeout = readTimeoutMs
                     doOutput = true
                 }
-                val body = JSONObject().put(
-                    "contents", JSONArray().put(
-                        JSONObject().put(
-                            "parts", JSONArray()
-                                .put(JSONObject().put("text", prompt))
-                                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Img)))
+                val genCfg = JSONObject().put("maxOutputTokens", 220)
+                if (thinkingLevel.isNotEmpty()) {
+                    genCfg.put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+                }
+                val body = JSONObject()
+                    .put(
+                        "contents", JSONArray().put(
+                            JSONObject().put(
+                                "parts", JSONArray()
+                                    .put(JSONObject().put("text", prompt))
+                                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", base64Img)))
+                            )
                         )
                     )
-                )
-                if (thinkingLevel.isNotEmpty()) {
-                    body.put(
-                        "generationConfig", JSONObject()
-                            .put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
-                    )
-                }
+                    .put("generationConfig", genCfg)
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
@@ -955,11 +1097,15 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                 apiKeyIdx = (apiKeyIdx + 1) % keyList.size
                 var lastErr = "Không thể kết nối AI"
                 var successText: String? = null
+                var attempts = 0
+                val maxAttempts = minOf(keyList.size * visionModels.size, 4)
                 outer@ for (kOff in keyList.indices) {
                     val useKey = keyList[(startKey + kOff) % keyList.size]
                     for (mOff in visionModels.indices) {
+                        if (attempts >= maxAttempts) break@outer
+                        attempts++
                         val (modelName, thinkLevel) = visionModels[(startModel + mOff) % visionModels.size]
-                        val res = callVisionOnce(modelName, thinkLevel, useKey, 16000)
+                        val res = callVisionOnce(modelName, thinkLevel, useKey, 8500)
                         if (res.first) {
                             successText = res.second
                             break@outer
@@ -977,8 +1123,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             if (!reply.startsWith("Lỗi") && !reply.startsWith("Đã chạm")) {
                 if (recentMemory.size >= 3) recentMemory.removeFirst()
                 recentMemory.addLast(reply.take(110))
-                if (!isVoiceOnlyMode) showStructuredHud(reply, mode)
-                speakWithGeminiAiVoice(reply, activeTtsKey)
+                if (isHudEnabled) showStructuredHud(reply, mode)
+                speakWithGeminiAiVoice(reply, keyList)
             } else {
                 showStructuredHud(reply, mode)
             }
@@ -1012,8 +1158,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             background = gradBox("#EE090E1F", "#EE17153B", "#8B5CF6", 20f, 1.4f)
             setPadding(dp(13f), dp(11f), dp(13f), dp(11f))
             elevation = 20f
-            alpha = 0f
-            translationX = 80f
+            alpha = 1f
+            translationX = 0f
         }
 
         val headerRow = LinearLayout(this).apply {
@@ -1050,20 +1196,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             }
         }
 
-        val btnVoicePick = TextView(this).apply {
-            text = voiceList[voiceIdx].second
-            textSize = 10f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#E9D5FF"))
-            background = gradBox("#3B0764", "#581C87", "#C084FC", 99f, 1f)
-            setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
-            setOnClickListener {
-                voiceIdx = (voiceIdx + 1) % voiceList.size
-                getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putInt("ai_voice_idx", voiceIdx).apply()
-                text = voiceList[voiceIdx].second
-                Toast.makeText(this@ScreenCaptureService, "Giọng AI: ${voiceList[voiceIdx].first} (đã lưu)", Toast.LENGTH_SHORT).show()
-            }
-        }
+
 
         val btnReplay = TextView(this).apply {
             text = "▶"
@@ -1086,13 +1219,21 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setTextColor(Color.parseColor("#FFE4E6"))
             background = gradBox("#4C0519", "#881337", "#FB7185", 99f, 1f)
             layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(5f) }
-            setOnClickListener { stopAllAudio(); removeSideHud() }
+            setOnClickListener {
+                stopAllAudio()
+                removeSideHud()
+                isHudEnabled = false
+                getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putBoolean("hud_enabled", false).apply()
+                btnHudToggleView?.text = "📋 ẨN"
+                btnHudToggleView?.setTextColor(Color.parseColor("#CBD5E1"))
+                btnHudToggleView?.background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
+            }
         }
 
-        headerRow.addView(title); headerRow.addView(btnNewMatch); headerRow.addView(btnVoicePick); headerRow.addView(btnReplay); headerRow.addView(btnClose)
+        headerRow.addView(title); headerRow.addView(btnNewMatch); headerRow.addView(btnReplay); headerRow.addView(btnClose)
 
         val badge = TextView(this).apply {
-            text = "🎙️ Sẵn sàng giọng AI 3.8 Studio"
+            text = "🎙️ Giọng nữ ấm áp ($fixedFemaleVoice)"
             textSize = 10f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, 0, 0, dp(8f))
@@ -1150,7 +1291,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
         resultOverlayView = container
         windowManager.addView(container, params)
-        container.animate().alpha(1f).translationX(0f).setDuration(220L).setInterpolator(DecelerateInterpolator()).start()
+        // Instant stable HUD display (never flickers or auto-closes)
     }
 
     private fun removeSideHud() {
