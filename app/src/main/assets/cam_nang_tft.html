@@ -87,6 +87,29 @@
       border-color: #F5C451 !important;
       background: rgba(245, 196, 81, 0.08) !important;
     }
+    .glass-panel {
+      background: linear-gradient(160deg, rgba(20, 29, 54, 0.92), rgba(11, 16, 32, 0.94));
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.55);
+    }
+    .comp-card {
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .comp-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(245, 196, 81, 0.45);
+      box-shadow: 0 12px 28px -8px rgba(245, 196, 81, 0.16);
+    }
+    .crisis-btn.active {
+      border-color: #FB7185;
+      background: rgba(244, 63, 94, 0.18);
+      color: #FFE4E6;
+    }
+    .carousel-btn.active {
+      border-color: #38BDF8;
+      background: rgba(56, 189, 248, 0.18);
+      color: #E0F2FE;
+    }
   </style>
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-100">
@@ -109,20 +132,20 @@
         <div>
           <div class="mb-2 inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-300">
             <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-            Mùa 19: Nhạc Hội Muôn Màu • Patch 19.1b (16 Đội Hình + Phân Tích Ảnh)
+            Mùa 19: Nhạc Hội Muôn Màu • Patch 19.1b • 20 Đội Hình + Cứu Nguy & Lấy Đồ
           </div>
           <h1 class="text-2xl font-extrabold tracking-tight text-white sm:text-4xl">
             Cẩm Nang Chơi <span class="bg-gradient-to-r from-amber-300 via-fuchsia-300 to-sky-300 bg-clip-text text-transparent">Đấu Trường Chân Lý</span>
           </h1>
           <p class="mt-1.5 max-w-2xl text-sm text-slate-300 sm:text-base">
-            Kho 16 bài đánh đa dạng, công cụ tải ảnh phân tích trận đấu trực tiếp, 36 trang bị + Ấn Xẻng/Chảo, 39 Tộc/Hệ, 32 nhiệm vụ mở khóa và bàn cờ xếp bài.
+            Kho 20 bài đánh đa dạng, công cụ tải ảnh phân tích trận đấu trực tiếp, 36 trang bị + Ấn Xẻng/Chảo, 39 Tộc/Hệ, 32 nhiệm vụ mở khóa và bàn cờ xếp bài.
           </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <div class="rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-2">
             <div class="text-slate-400">Kho giáo án 19.1b</div>
-            <div class="font-bold text-amber-300">16 bài đánh • 32 mở khóa</div>
+            <div class="font-bold text-amber-300">20 bài đánh • 32 mở khóa</div>
           </div>
           <div class="rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-2">
             <div class="text-slate-400">Bài tủ đã lưu</div>
@@ -178,7 +201,7 @@
 
           <div class="flex flex-wrap items-center gap-1.5 md:col-span-4">
             <span class="mr-1 text-xs font-medium text-slate-400">Hạng:</span>
-            <button data-tier="ALL" class="tier-filter rounded-lg border border-amber-400 bg-amber-400/20 px-2.5 py-1.5 text-xs font-bold text-amber-200">Tất cả (16)</button>
+            <button data-tier="ALL" class="tier-filter rounded-lg border border-amber-400 bg-amber-400/20 px-2.5 py-1.5 text-xs font-bold text-amber-200">Tất cả (20)</button>
             <button data-tier="S" class="tier-filter rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-bold text-rose-300">S</button>
             <button data-tier="A" class="tier-filter rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-bold text-amber-300">A</button>
             <button data-tier="B" class="tier-filter rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-bold text-sky-300">B</button>
@@ -297,7 +320,7 @@
           <div class="rounded-xl border border-fuchsia-500/25 bg-fuchsia-950/20 p-3.5 space-y-2.5">
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold text-fuchsia-300">✨ Quét Ảnh Tự Động Bằng AI Vision (Tùy chọn)</span>
-              <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">Gemini 2.5 Flash</span>
+              <span class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">Gemini 3.5 Flash-Lite</span>
             </div>
             <p class="text-[11px] text-slate-300">Nhập Gemini API Key của bạn để AI tự đọc ảnh chụp bàn đấu & trả về lời khuyên ngay lập tức (Key chỉ lưu cục bộ trên trình duyệt của bạn).</p>
             <div class="flex gap-2">
@@ -768,6 +791,29 @@
               <p class="mt-1">Cuối trận mọi nhà đều đã đủ khung 2★, sự khác biệt giữa Top 1 và Top 5 nằm ở lõi giao tranh (tăng SMCK/SMPT, hồi phục, chống chịu, xuyên giáp/kháng phép).</p>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- NEW: Crisis Recovery & Optimal Item/Carousel Guide -->
+      <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <!-- Crisis Recovery Playbook -->
+        <div class="glass-panel rounded-2xl p-5 lg:col-span-7 space-y-3.5">
+          <div>
+            <h3 class="text-base font-bold text-rose-300">🆘 Xử Lý Tình Huống Bất Lợi (Cứu Top 4 Thực Chiến)</h3>
+            <p class="mt-0.5 text-xs text-slate-400">Gặp bài xấu? Chọn đúng tình huống bạn đang bị kẹt để xem phác đồ xử lý ngay lập tức.</p>
+          </div>
+          <div id="crisis-buttons" class="flex flex-wrap gap-1.5"></div>
+          <div id="crisis-detail" class="rounded-xl border border-rose-500/30 bg-slate-900/90 p-4 text-xs text-slate-200 space-y-2"></div>
+        </div>
+
+        <!-- Optimal Carousel & Item Priority -->
+        <div class="glass-panel rounded-2xl p-5 lg:col-span-5 space-y-3.5">
+          <div>
+            <h3 class="text-base font-bold text-sky-300">🎠 Cách Lấy Đồ & Đi Chợ Tối Ưu Nhất</h3>
+            <p class="mt-0.5 text-xs text-slate-400">Chọn hướng bài để biết thứ tự nhặt mảnh ở Chợ và món nào nên ghép sớm (Slam) giữ máu.</p>
+          </div>
+          <div id="carousel-buttons" class="flex flex-wrap gap-1.5"></div>
+          <div id="carousel-detail" class="rounded-xl border border-sky-500/30 bg-slate-900/90 p-4 text-xs text-slate-200 space-y-2"></div>
         </div>
       </div>
 
@@ -1322,6 +1368,110 @@
           '3-0': { role: 'support', label: 'Lux' }, '3-2': { role: 'support', label: 'Neeko' },
           '3-4': { role: 'support', label: 'Alune' }, '3-6': { role: 'carry', label: 'Malzahar' }
         }
+      },
+      {
+        id: 'renata-ve-si',
+        name: 'Vệ Sĩ Renata Glasc Reroll',
+        tier: 'A', style: 'Reroll', dmg: 'AP',
+        tags: ['ap', 'classical'],
+        prefComps: ['tear', 'rod', 'vest', 'belt'],
+        condition: 'Ra nhiều Renata Glasc sớm + đồ phép hồi năng lượng (lựa chọn ít bị tranh)',
+        champions: ['Renata Glasc', 'Nasus', 'Leona', "K'Sante", 'Lillia', 'Thresh', 'Jhin', 'Ahri'],
+        traits: ['4 Vệ Sĩ', '4 Cổ Điển', '2 Biên Đạo'],
+        carry: 'Renata Glasc (3★)', tank: 'Leona / Nasus / Thresh',
+        augments: ['Lõi Reroll cấp 6', 'Ấn Vệ Sĩ / Cổ Điển', 'Lõi tăng SMPT / Hồi năng lượng'],
+        unlocksNeeded: 'Thresh (275s kẻ địch bị Cuốn Hút từ Cổ Điển — Renata tích cực nhanh!)',
+        items: {
+          carry: ['Ngọn Giáo Shojin', 'Quyền Trượng Thiên Thần / Quỷ Thư Morello', 'Găng Bảo Thạch'],
+          tank: ['Thú Tượng Thạch Giáp', 'Giáp Máu Warmog', 'Nỏ Sét']
+        },
+        early: 'Lillia, Nasus, Renata Glasc, Samira vừa giữ máu vừa tích thời gian Cuốn Hút mở khóa Thresh.',
+        plan: 'Dừng ở cấp 6 roll chậm tìm Renata + Nasus 3 sao, sau đó lên cấp 7–8 hoàn thiện 4 Vệ Sĩ + Thresh.',
+        tip: 'Đội hình siêu trâu nhờ 4 Vệ Sĩ câu giờ cho Quyền Trượng Thiên Thần của Renata tích sức mạnh tối đa.',
+        formation: {
+          '0-1': { role: 'tank', label: 'Lillia' }, '0-2': { role: 'tank', label: 'Nasus' },
+          '0-3': { role: 'tank', label: 'Leona' }, '0-4': { role: 'tank', label: 'Thresh' },
+          '0-5': { role: 'tank', label: "K'Sante" }, '3-0': { role: 'carry', label: 'Jhin' },
+          '3-5': { role: 'support', label: 'Ahri' }, '3-6': { role: 'carry', label: 'Renata' }
+        }
+      },
+      {
+        id: 'kda-draven-flex',
+        name: 'K/DA Draven Xạ Thuật Sư',
+        tier: 'A', style: 'Reroll', dmg: 'AD',
+        tags: ['ad', 'kda'],
+        prefComps: ['sword', 'bow', 'glove'],
+        condition: 'Bắt đầu bằng khung K/DA nhưng lại rơi toàn đồ vật lý — xoay mượt sang Draven!',
+        champions: ['Draven', 'Lillia', 'Gragas', 'Samira', 'Braum', "Kai'Sa", 'Leona', 'Twisted Fate'],
+        traits: ['K/DA', '4 Xạ Thuật Sư', '2 Vệ Sĩ', '2 Dũng Sĩ', '2 Illbeats'],
+        carry: "Draven (3★) / Kai'Sa", tank: 'Braum / Leona / Gragas',
+        augments: ['Lõi Reroll cấp 7', 'Lõi SMCK / Chí Mạng', 'Ấn Xạ Thuật Sư'],
+        unlocksNeeded: 'Samira (2 đồ trên Cổ Điển/Xạ Thuật Sư)',
+        items: {
+          carry: ['Vô Cực Kiếm', 'Cuồng Đao Guinsoo', 'Cung Xanh / Diệt Khổng Lồ'],
+          tank: ['Giáp Máu Warmog', 'Thú Tượng Thạch Giáp', 'Giáp Vai Nguyệt Thần']
+        },
+        early: 'Dùng Samira hoặc Gnar cầm đồ Draven đi cùng khung K/DA (Lillia, Gragas) giữ máu.',
+        plan: 'Lên cấp 7 roll chậm nâng Draven + Braum 3 sao. Lên 8 kẹp Twisted Fate cạnh Draven kích Tango.',
+        tip: 'Phương án cứu nguy cực tốt khi định đánh K/DA phép nhưng đồ lại toàn Kiếm + Cung + Găng.',
+        formation: {
+          '0-1': { role: 'tank', label: 'Lillia' }, '0-2': { role: 'tank', label: 'Gragas' },
+          '0-3': { role: 'tank', label: 'Braum' }, '0-4': { role: 'tank', label: 'Leona' },
+          '3-0': { role: 'carry', label: "Kai'Sa" }, '3-1': { role: 'support', label: 'Samira' },
+          '3-5': { role: 'support', label: 'TF (Tango)' }, '3-6': { role: 'carry', label: 'Draven' }
+        }
+      },
+      {
+        id: 'edm-swiftstriker',
+        name: 'EDM Tốc Kích (Jax & Vi)',
+        tier: 'B', style: 'Reroll', dmg: 'HYBRID',
+        tags: ['as', 'ionic'],
+        prefComps: ['bow', 'sword', 'vest', 'cloak'],
+        condition: 'Ra nhiều Jax, Annie, Ziggs sớm + có đồ đấu sĩ/tốc đánh',
+        champions: ['Jax', 'Vi', 'Yunara', 'Ziggs', 'Annie', 'Seraphine', 'Tibbers', 'Alistar'],
+        traits: ['2 EDM', '3 Ionic Spark', '2 Tốc Kích', '2 Vệ Sĩ', '2 Pháp Sư'],
+        carry: 'Jax (3★) / Yunara', tank: 'Tibbers / Alistar / Vi',
+        augments: ['Lõi Reroll cấp 6', 'Lõi Hút máu / Quyền Năng', 'Lõi Tốc độ đánh'],
+        unlocksNeeded: 'Tibbers (Annie 2★ cầm 1 đồ), Alistar (Cấp 7 + Giáp Lưới cho Pháp Sư/Xạ Thủ)',
+        items: {
+          carry: ['Jax: Huyết Kiếm + Quyền Năng + Cuồng Đao', 'Yunara: Vô Cực + Cung Xanh'],
+          tank: ['Thú Tượng Thạch Giáp', 'Giáp Lửa', 'Giáp Máu Warmog']
+        },
+        early: 'Annie 2★ cầm 1 đồ sớm để gọi Tibbers làm lá chắn khổng lồ giai đoạn đầu.',
+        plan: 'Roll chậm cấp 6 nâng Jax 3 sao, kẹp Vi kích 2 EDM cường hóa kỹ năng cực mạnh.',
+        tip: 'Đặt Jax cạnh Tibbers để Tibbers hút sát thương trước khi Jax lao vào càn quét.',
+        formation: {
+          '0-2': { role: 'tank', label: 'Tibbers' }, '0-3': { role: 'tank', label: 'Alistar' },
+          '0-4': { role: 'tank', label: 'Vi' }, '0-5': { role: 'carry', label: 'Jax' },
+          '3-0': { role: 'support', label: 'Annie' }, '3-1': { role: 'support', label: 'Seraphine' },
+          '3-5': { role: 'support', label: 'Ziggs' }, '3-6': { role: 'carry', label: 'Yunara' }
+        }
+      },
+      {
+        id: 'pentakill-arcanist',
+        name: 'Pentakill Pháp Sư (Karthus)',
+        tier: 'B', style: 'Reroll', dmg: 'AP',
+        tags: ['ap', 'pentakill'],
+        prefComps: ['rod', 'tear', 'glove'],
+        condition: 'Có Karthus 2 sao sớm + nhiều mảnh Gậy Quá Khổ & Nước Mắt',
+        champions: ['Karthus', 'Olaf', 'Sett', 'Annie', 'Gragas', 'Mel', 'Yorick', 'Vladimir'],
+        traits: ['4 Pháp Sư', '3 Pentakill', '2 Dũng Sĩ', '2 Hát Chính'],
+        carry: 'Karthus (3★) / Mel', tank: 'Yorick / Gragas / Vladimir',
+        augments: ['Lõi Reroll cấp 6', 'Ấn Pháp Sư / Pentakill', 'Lõi dồn sát thương phép'],
+        unlocksNeeded: 'Vladimir (Cấp 8, chỉ 1 quân ở 2 hàng trước)',
+        items: {
+          carry: ['Ngọn Giáo Shojin', 'Găng Bảo Thạch', 'Mũ Phù Thủy Rabadon / Quyền Trượng'],
+          tank: ['Nỏ Sét', 'Thú Tượng Thạch Giáp', 'Giáp Máu Warmog']
+        },
+        early: 'Olaf, Sett, Annie, Karthus giữ máu cực ổn bằng sát thương diện rộng.',
+        plan: 'Roll chậm cấp 6 tìm Karthus 3 sao rồi lên cấp 8 kẹp Mel & Vladimir chốt 4 Pháp Sư.',
+        tip: 'Karthus cực mạnh khi có Nỏ Sét hàng trước giúp 1 lần tung chiêu quét sạch tuyến sau yếu máu.',
+        formation: {
+          '0-1': { role: 'tank', label: 'Olaf' }, '0-2': { role: 'tank', label: 'Sett' },
+          '0-3': { role: 'tank', label: 'Yorick' }, '0-4': { role: 'tank', label: 'Gragas' },
+          '1-5': { role: 'tank', label: 'Vladimir' }, '3-0': { role: 'support', label: 'Annie' },
+          '3-5': { role: 'carry', label: 'Mel' }, '3-6': { role: 'carry', label: 'Karthus' }
+        }
       }
     ];
 
@@ -1725,7 +1875,7 @@
           'bg-sky-500/20 text-sky-300 border-sky-400/50';
 
         return `
-          <article class="glass-panel flex flex-col justify-between rounded-2xl p-4 transition hover:border-amber-400/40">
+          <article class="glass-panel comp-card flex flex-col justify-between rounded-2xl p-4">
             <div>
               <div class="flex items-start justify-between gap-3">
                 <div class="flex items-center gap-2.5">
@@ -2129,7 +2279,7 @@
       try { localStorage.setItem('tft19_gemini_key', key); } catch (e) {}
 
       statusEl.className = 'block rounded-lg bg-sky-500/15 px-3 py-2 text-xs text-sky-200';
-      statusEl.textContent = '⏳ Đang gửi ảnh tới Gemini 2.5 Flash để phân tích bàn đấu ĐTCL Mùa 19...';
+      statusEl.textContent = '⏳ Đang gửi ảnh tới Gemini 3.5 Flash-Lite để phân tích bàn đấu ĐTCL Mùa 19...';
 
       const base64Data = state.uploadedImgDataUrl.split(',')[1];
       const prompt = `Bạn là huấn luyện viên Thách Đấu Đấu Trường Chân Lý (TFT) Mùa 19: Nhạc Hội Muôn Màu (Patch 19.1b). Hãy phân tích ảnh chụp màn hình trận đấu này bằng tiếng Việt ngắn gọn, thực chiến theo 4 mục:
@@ -2139,7 +2289,7 @@
 4. Mẹo xếp bài & điều kiện mở khóa tướng cần lưu ý.`;
 
       try {
-        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(key)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -2164,7 +2314,7 @@
         statusEl.className = 'block rounded-lg bg-emerald-500/15 px-3 py-2 text-xs text-emerald-300';
         statusEl.textContent = '✅ AI Vision đã phân tích xong ảnh trận đấu! Xem kết quả bên dưới.';
 
-        document.getElementById('analysis-mode-badge').textContent = '✨ Kết quả AI Vision (Gemini 2.5 Flash)';
+        document.getElementById('analysis-mode-badge').textContent = '✨ Kết quả AI Vision (Gemini 3.5 Flash-Lite)';
         document.getElementById('analysis-output-body').innerHTML = `
           <div class="whitespace-pre-wrap rounded-xl border border-fuchsia-400/35 bg-slate-900/90 p-4 text-xs leading-relaxed text-slate-100">${escapeHtml(text)}</div>
         `;
@@ -3262,6 +3412,137 @@
       showToast('Đã đồng bộ đội hình lên Bàn Cờ Lục Giác!');
     });
 
+    // --- 5. Crisis Recovery Playbook & Optimal Carousel Guide ---
+    const CRISIS_GUIDES = [
+      {
+        id: 'contested',
+        label: '📉 Bị tranh bài nặng',
+        title: 'Xử lý khi có 2–3 nhà tranh cùng chủ lực',
+        steps: [
+          '<strong>Quyết định sớm trước 4-1:</strong> Nếu đối thủ giàu hơn hoặc đã có nhiều bản sao hơn, hãy xoay bài (Pivot) ngay sang bài dùng chung đồ — đừng cố đâm đầu vào ngõ cụt.',
+          '<strong>Bản đồ xoay bài 19.1b:</strong> Bị tranh <em>Jinx</em> → xoay <strong>Vayne Dũng Sĩ</strong> hoặc <strong>Jhin Cổ Điển</strong>; bị tranh <em>Ahri</em> → xoay <strong>Vệ Sĩ Renata</strong> hoặc <strong>Karthus Pentakill</strong>; bị tranh <em>Ashe</em> → đẩy cấp đánh <strong>Zeri / Kayle</strong>.',
+          '<strong>Nếu buộc phải tranh:</strong> Hãy chấp nhận roll sớm hơn đối thủ 1 vòng (roll ở <strong>4-1</strong> thay vì 4-2) để rút trước bản sao khỏi bể tướng 4 vàng (chỉ có 10 bản!).'
+        ]
+      },
+      {
+        id: 'lowhp',
+        label: '🩸 Tụt máu nhanh (<35 HP)',
+        title: 'Phác đồ All-in cứu Top 4 khi máu báo động đỏ',
+        steps: [
+          '<strong>Bỏ ngay mốc 50 vàng:</strong> Khi dưới 35 HP ở Stage 3–4, vàng chết trong kho không cứu được bạn. Xả tiền về 10–20g ngay vòng này để nâng ít nhất 3–4 tướng lên 2★.',
+          '<strong>Ghép toàn bộ mảnh đồ đang có (Slam):</strong> Tuyệt đối không để mảnh đồ nằm trên hàng chờ chờ "đồ chuẩn 100%". Một món đồ 8 điểm ghép sớm luôn mạnh hơn 2 mảnh rời.',
+          '<strong>Mục tiêu thực tế:</strong> Chốt chơi ở Cấp 7 hoặc Cấp 8 để lấy Top 4–5, không cố tham lên Cấp 9.'
+        ]
+      },
+      {
+        id: 'baditems',
+        label: '🧱 Lệch đồ / Toàn mảnh thủ',
+        title: 'Cách xoay sở khi rơi toàn Giáp, Áo Choàng, Đai Máu',
+        steps: [
+          '<strong>Đánh bài "Siêu Hàng Trước":</strong> Ghép ngay <strong>Giáp Lửa</strong> (đốt máu đầu trận cực khỏe), <strong>Thú Tượng Thạch Giáp</strong>, <strong>Nỏ Sét</strong> (nếu chơi phép) hoặc <strong>Giáp Vai Nguyệt Thần</strong> (nếu chơi vật lý).',
+          '<strong>Chọn bài ít kén đồ chủ lực:</strong> Ưu tiên <strong>Vệ Sĩ Renata Glasc</strong>, <strong>Jinx Jazz</strong> hoặc <strong>Dũng Sĩ Ashe</strong> — chỉ cần 1–2 món sát thương và dàn tank siêu trâu là đủ vào Top 4.',
+          '<strong>Lấy Lõi Trang Bị ở 3-2:</strong> Ưu tiên Lõi cho Đe Rèn Thành Phần, Hộp Pandora hoặc Găng Đạo Tặc để cân bằng lại đồ chủ lực.'
+        ]
+      },
+      {
+        id: 'missroll',
+        label: '🎲 Roll cạn không ra 4v',
+        title: 'Cách cầm máu khi roll 40–50g không thấy chủ lực',
+        steps: [
+          '<strong>Giữ tướng 3v/4v 2★ bất kỳ cầm đồ tạm:</strong> Đừng bán tướng 3v 2★ đang khỏe để thay bằng chủ lực 4v 1★ yếu ớt. Giữ máu qua 2–3 vòng rồi tích tiền roll lại.',
+          '<strong>Bắt mọi cặp 4v cùng hệ khi roll:</strong> Khi roll tìm Jinx mà cửa hàng ra 2 Vayne hoặc 2 Jhin, hãy mua luôn để chuyển trục chủ lực nếu nổ 2★ trước!',
+          '<strong>Ưu tiên nâng Tank 2★ trước:</strong> Một dàn chống chịu 2★ + chủ lực 1★ giữ máu tốt hơn nhiều so với chủ lực 2★ nhưng không có hàng trước.'
+        ]
+      },
+      {
+        id: 'unlockfail',
+        label: '🔒 Quên mở khóa tướng',
+        title: 'Xử lý khẩn cấp khi quên điều kiện mở khóa Mùa 19',
+        steps: [
+          '<strong>Kiểm tra ngay Tab "Tộc/Hệ & Mở Khóa":</strong> Nhớ rằng <em>Jinx, Vayne, Kayle, Zac, Alune, Alistar, Yasuo</em> đều bị khóa đến khi đạt <strong>Cấp 7 + đủ điều kiện trên sân</strong>.',
+          '<strong>Mẹo hoàn thành trong 1 vòng:</strong> Muốn mở Jinx ngay? Lắp đủ 3 món bất kỳ lên Yunara/Lucian trên sân đánh 1 vòng → lượt shop kế tiếp Jinx chắc chắn nằm ở <strong>ô cuối bên phải</strong>.',
+          '<strong>Lưu ý hàng chờ:</strong> Tướng để ở hàng chờ KHÔNG tính vào nhiệm vụ mở khóa — phải đưa lên sân trong giao tranh!'
+        ]
+      },
+      {
+        id: 'loststreak',
+        label: '💸 Đứt chuỗi / Hỏng kinh tế',
+        title: 'Cách hồi phục kinh tế khi bị ngắt chuỗi thắng/thua',
+        steps: [
+          '<strong>Bán ngay hàng chờ không thiết yếu:</strong> Chấp nhận bán các cặp tướng phụ để chạm lại mốc lợi tức 20g / 30g / 40g càng sớm càng tốt.',
+          '<strong>Không mua XP vội:</strong> Nhịn mua XP 1–2 vòng để kéo vàng lên lại 50g trước khi lên Cấp 8.',
+          '<strong>Tận dụng Lõi Kinh Tế ở 3-2:</strong> Chọn lõi cho vàng, lượt roll miễn phí hoặc giảm giá mua XP để bắt kịp nhịp lobby ở 4-2.'
+        ]
+      }
+    ];
+
+    const CAROUSEL_GUIDES = [
+      {
+        id: 'ad_as',
+        label: '🏹 Vật Lý / Tốc Đánh',
+        order: '1. Cung Gỗ 🏹  →  2. Kiếm B.F. ⚔️  →  3. Găng Đấu Tập 🥊  →  4. Áo Choàng Bạc 🧥',
+        slam: '<strong>Ghép sớm giữ chuỗi:</strong> Cuồng Đao Guinsoo (Cung+Gậy), Vô Cực Kiếm (Kiếm+Găng), Cung Xanh (Cung+Găng), Thịnh Nộ Kraken (Cung+Áo Choàng).',
+        rule: '<strong>Quy tắc vàng:</strong> Luôn có ít nhất 1 nguồn <strong>Giảm Giáp</strong> (Cung Xanh cho Carry hoặc Giáp Vai Nguyệt Thần cho Tank) để xuyên dàn Dũng Sĩ/Vệ Sĩ Mùa 19.'
+      },
+      {
+        id: 'ap',
+        label: '🪄 Phép Thuật (AP)',
+        order: '1. Nước Mắt 💧  →  2. Gậy Quá Khổ 🪄  →  3. Găng Đấu Tập 🥊  →  4. Kiếm B.F. ⚔️',
+        slam: '<strong>Ghép sớm giữ chuỗi:</strong> Ngọn Giáo Shojin (Kiếm+Nước Mắt), Bùa Xanh (2 Nước Mắt), Găng Bảo Thạch (Gậy+Găng), Quỷ Thư Morello (Gậy+Đai).',
+        rule: '<strong>Quy tắc vàng:</strong> Bài phép bắt buộc có <strong>Giảm Kháng Phép</strong> (Nỏ Sét cho Tank hoặc Trượng Hư Vô cho Carry), trừ Malzahar vì đã có sẵn trừ kháng phép.'
+      },
+      {
+        id: 'bruiser',
+        label: '⚔️ Đấu Sĩ Cận Chiến',
+        order: '1. Kiếm B.F. ⚔️  →  2. Áo Choàng Bạc 🧥  →  3. Cung Gỗ 🏹  →  4. Giáp Lưới 🛡️',
+        slam: '<strong>Ghép sớm giữ chuỗi:</strong> Huyết Kiếm (Kiếm+Áo Choàng), Quyền Năng Khổng Lồ (Cung+Giáp), Móng Vuốt Sterak (Kiếm+Đai), Bàn Tay Công Lý (Nước Mắt+Găng).',
+        rule: '<strong>Quy tắc vàng:</strong> Chủ lực cận chiến (Yone, Viego, Graves, Jax) cần đúng công thức <strong>1 Hồi phục + 1 Phòng hộ/Áo Choàng Bóng Tối + 1 Sát thương</strong> để không bị sốc chết.'
+      },
+      {
+        id: 'tank',
+        label: '🛡️ Chống Chịu & Giữ Máu',
+        order: '1. Đai Khổng Lồ ❤️  →  2. Giáp Lưới 🛡️  →  3. Áo Choàng Bạc 🧥  →  4. Nước Mắt 💧',
+        slam: '<strong>Ghép sớm giữ chuỗi:</strong> Giáp Lửa (Giáp+Đai — mạnh nhất Stage 2), Thú Tượng Thạch Giáp (Giáp+Áo Choàng), Giáp Máu Warmog (2 Đai), Giáp Tâm Linh (Đai+Nước Mắt).',
+        rule: '<strong>Quy tắc vàng:</strong> Tỉ lệ chuẩn là <strong>3 đồ Carry + 3 đồ Tank chính</strong>. Đừng tham nhặt toàn đồ sát thương ở Chợ khiến hàng trước bốc hơi trong 3 giây!'
+      }
+    ];
+
+    let activeCrisisId = 'contested';
+    let activeCarouselId = 'ad_as';
+
+    function renderCrisisAndCarousel() {
+      const cBtns = document.getElementById('crisis-buttons');
+      cBtns.innerHTML = CRISIS_GUIDES.map(g => `
+        <button data-crisis="${g.id}" class="crisis-btn rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${g.id === activeCrisisId ? 'active' : 'border-slate-700 bg-slate-800/90 text-slate-300 hover:border-rose-400/50'}">${g.label}</button>
+      `).join('');
+      cBtns.querySelectorAll('.crisis-btn').forEach(b => {
+        b.addEventListener('click', () => { activeCrisisId = b.dataset.crisis; renderCrisisAndCarousel(); });
+      });
+
+      const curC = CRISIS_GUIDES.find(g => g.id === activeCrisisId) || CRISIS_GUIDES[0];
+      document.getElementById('crisis-detail').innerHTML = `
+        <div class="text-sm font-bold text-rose-200">${curC.title}</div>
+        <ul class="space-y-1.5 leading-relaxed text-slate-300">
+          ${curC.steps.map(st => `<li>• ${st}</li>`).join('')}
+        </ul>
+      `;
+
+      const kBtns = document.getElementById('carousel-buttons');
+      kBtns.innerHTML = CAROUSEL_GUIDES.map(g => `
+        <button data-car="${g.id}" class="carousel-btn rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${g.id === activeCarouselId ? 'active' : 'border-slate-700 bg-slate-800/90 text-slate-300 hover:border-sky-400/50'}">${g.label}</button>
+      `).join('');
+      kBtns.querySelectorAll('.carousel-btn').forEach(b => {
+        b.addEventListener('click', () => { activeCarouselId = b.dataset.car; renderCrisisAndCarousel(); });
+      });
+
+      const curK = CAROUSEL_GUIDES.find(g => g.id === activeCarouselId) || CAROUSEL_GUIDES[0];
+      document.getElementById('carousel-detail').innerHTML = `
+        <div class="rounded-lg bg-sky-500/10 border border-sky-400/25 px-3 py-2 text-[11px] font-bold text-sky-200">Thứ tự nhặt Chợ: ${curK.order}</div>
+        <p class="leading-relaxed text-slate-300">${curK.slam}</p>
+        <p class="leading-relaxed text-amber-200/90">${curK.rule}</p>
+      `;
+    }
+
     // ==================== INIT ====================
     saveFavs();
     saveUnlocks();
@@ -3278,6 +3559,7 @@
     rollSimShop(false);
     renderLobbyTracker();
     renderTeamBuilder();
+    renderCrisisAndCarousel();
     lucide.createIcons();
   </script>
 </body>
