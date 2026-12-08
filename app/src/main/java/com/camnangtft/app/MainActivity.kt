@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -19,9 +21,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -46,9 +48,21 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startService(serviceIntent)
             }
-            Toast.makeText(this, "Đã bật nút nổi ⚡ Soi TFT! Mở game ĐTCL để dùng ngay.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Đã bật HLV nổi TFT V1.157! Mở game để dùng ngay.", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(this, "Bạn đã hủy cấp quyền quay màn hình.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun dp(v: Float): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun pillGradient(startHex: String, endHex: String, strokeHex: String, radiusDp: Float = 99f): GradientDrawable {
+        return GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.parseColor(startHex), Color.parseColor(endHex))
+        ).apply {
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            setStroke(dp(1.2f), Color.parseColor(strokeHex))
         }
     }
 
@@ -66,61 +80,76 @@ class MainActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#090D1A"))
+            setBackgroundColor(Color.parseColor("#070B16"))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
 
+        // Luxury Gaming Top Bar
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#11182B"))
-            setPadding(16, 12, 16, 12)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#0E162B"), Color.parseColor("#161B38"))
+            )
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            elevation = 10f
         }
 
-        val btnStartOverlay = Button(this).apply {
-            text = "🎥 Bật Nút Nổi Soi ĐTCL"
+        val brandTag = TextView(this).apply {
+            text = "⚡ TFT V1.157"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FEF08A"))
+            setPadding(0, 0, dp(10f), 0)
+        }
+
+        val btnStartOverlay = TextView(this).apply {
+            text = "🎥 Bật HLV Nổi"
             textSize = 12f
-            isAllCaps = false
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#090D1A"))
-            setBackgroundColor(Color.parseColor("#F5C451"))
-            setPadding(22, 8, 22, 8)
+            background = pillGradient("#F5C451", "#F59E0B", "#FEF08A")
+            setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+            elevation = 6f
             setOnClickListener { startOverlayFlow() }
         }
 
-        val btnStopOverlay = Button(this).apply {
-            text = "⏹ Tắt"
+        val btnApiKey = TextView(this).apply {
+            text = "🔑 Key"
             textSize = 12f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#334155"))
-            setPadding(18, 8, 18, 8)
-            setOnClickListener {
-                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
-                Toast.makeText(this@MainActivity, "Đã tắt nút nổi Soi TFT.", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        val btnApiKey = Button(this).apply {
-            text = "🔑 API Key"
-            textSize = 12f
-            isAllCaps = false
-            setTextColor(Color.parseColor("#FEF08A"))
-            setBackgroundColor(Color.parseColor("#1E293B"))
-            setPadding(18, 8, 18, 8)
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E0F2FE"))
+            background = pillGradient("#1E293B", "#1E3A5F", "#38BDF8")
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
             setOnClickListener { showApiKeyDialog() }
         }
 
-        val lpSpace = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = 10
+        val btnStopOverlay = TextView(this).apply {
+            text = "⏹ Tắt"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#FFE4E6"))
+            background = pillGradient("#3F1D2B", "#4C1D35", "#FB7185")
+            setPadding(dp(12f), dp(8f), dp(12f), dp(8f))
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, ScreenCaptureService::class.java))
+                Toast.makeText(this@MainActivity, "Đã tắt HLV nổi TFT V1.157.", Toast.LENGTH_SHORT).show()
+            }
         }
-        val lpWrap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginEnd = 10
-        }
-        topBar.addView(btnStartOverlay, lpSpace)
-        topBar.addView(btnApiKey, lpWrap)
+
+        val lpStart = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8f) }
+        val lpBtn = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8f) }
+
+        topBar.addView(brandTag)
+        topBar.addView(btnStartOverlay, lpStart)
+        topBar.addView(btnApiKey, lpBtn)
         topBar.addView(btnStopOverlay)
 
         webView = WebView(this).apply {
@@ -156,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         }
         val prefs = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
         if (prefs.getString("gemini_api_key", "").isNullOrBlank()) {
-            Toast.makeText(this, "Mẹo: Bạn hãy nhập Gemini API Key trước để AI tự đọc màn hình!", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Hãy nhập Gemini API Key trước để bật HLV giọng nói!", Toast.LENGTH_LONG).show()
             showApiKeyDialog()
             return
         }
@@ -168,11 +197,11 @@ class MainActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             hint = "Dán Gemini API Key (AIza...)"
             setText(prefs.getString("gemini_api_key", ""))
-            setPadding(32, 24, 32, 24)
+            setPadding(36, 26, 36, 26)
         }
         AlertDialog.Builder(this)
-            .setTitle("Cài Đặt Gemini API Key")
-            .setMessage("Lấy miễn phí tại aistudio.google.com/api-keys. Key được lưu cục bộ trên máy của bạn.")
+            .setTitle("TFT V1.157 • Cài Gemini API Key")
+            .setMessage("Lấy miễn phí tại aistudio.google.com/api-keys. Key chỉ lưu cục bộ trên máy bạn.")
             .setView(input)
             .setPositiveButton("Lưu") { _, _ ->
                 prefs.edit().putString("gemini_api_key", input.text.toString().trim()).apply()
