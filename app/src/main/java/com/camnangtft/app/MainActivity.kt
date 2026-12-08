@@ -16,7 +16,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -25,6 +28,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -34,6 +38,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var mediaProjectionManager: MediaProjectionManager
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var lastBackPressTime = 0L
 
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -51,6 +57,42 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Đã bật HLV Pro TFT V1.157! Mở game để dùng ngay.", Toast.LENGTH_LONG).show()
         } else {
             Toast.makeText(this, "Bạn đã hủy cấp quyền quay màn hình.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = filePathCallback
+        filePathCallback = null
+        if (callback == null) return@registerForActivityResult
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val data = result.data!!
+            val uris = mutableListOf<Uri>()
+            data.data?.let { uris.add(it) }
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            }
+            callback.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+        } else {
+            callback.onReceiveValue(null)
+        }
+    }
+
+    inner class AndroidBridge {
+        @JavascriptInterface
+        fun getApiKey(): String {
+            return getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
+                .getString("gemini_api_key", "") ?: ""
+        }
+
+        @JavascriptInterface
+        fun saveApiKey(key: String) {
+            val clean = key.trim()
+            getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
+                .edit().putString("gemini_api_key", clean).apply()
         }
     }
 
@@ -164,19 +206,62 @@ class MainActivity : AppCompatActivity() {
                 0,
                 1f
             )
+            overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(Color.parseColor("#F4F6FF"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.loadsImagesAutomatically = true
             settings.allowFileAccess = true
+            @Suppress("DEPRECATION")
+            settings.allowUniversalAccessFromFileURLs = true
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            addJavascriptInterface(AndroidBridge(), "AndroidBridge")
             webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = filePathCallback
+                    return try {
+                        val pickIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE)
+                            type = "image/*"
+                        }
+                        fileChooserLauncher.launch(Intent.createChooser(pickIntent, "Chọn ảnh trận đấu ĐTCL"))
+                        true
+                    } catch (_: Exception) {
+                        this@MainActivity.filePathCallback = null
+                        false
+                    }
+                }
+            }
             loadUrl("file:///android_asset/cam_nang_tft.html")
         }
 
         root.addView(topBar)
         root.addView(webView)
         setContentView(root)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressTime < 2000L) {
+                        finish()
+                    } else {
+                        lastBackPressTime = now
+                        Toast.makeText(this@MainActivity, "Bấm quay lại lần nữa để thoát TFT V1.157", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        })
     }
 
     private fun startOverlayFlow() {
@@ -204,11 +289,14 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("TFT V1.157 • Cài Gemini API Key")
-            .setMessage("Lấy miễn phí tại aistudio.google.com/api-keys. Key chỉ lưu cục bộ trên máy bạn.")
+            .setMessage("Lấy miễn phí tại aistudio.google.com/api-keys. Key tự đồng bộ cả HLV nổi lẫn tab Phân tích ảnh.")
             .setView(input)
             .setPositiveButton("Lưu") { _, _ ->
-                prefs.edit().putString("gemini_api_key", input.text.toString().trim()).apply()
-                Toast.makeText(this, "Đã lưu Gemini API Key!", Toast.LENGTH_SHORT).show()
+                val clean = input.text.toString().trim()
+                prefs.edit().putString("gemini_api_key", clean).apply()
+                val escaped = clean.replace("\\", "\\\\").replace("'", "\\'")
+                webView.evaluateJavascript("if(window.syncKeyFromAndroid){window.syncKeyFromAndroid('$escaped');}", null)
+                Toast.makeText(this, "Đã lưu & đồng bộ Gemini API Key!", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Hủy", null)
             .show()

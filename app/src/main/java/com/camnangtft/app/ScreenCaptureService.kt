@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -77,6 +78,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private const val AUTO_INTERVAL_SEC = 20
         private const val VISION_MODEL = "gemini-3.8-flash"
         private const val TTS_MODEL = "gemini-3.8-flash-tts"
+        private const val MEMORY_TIMEOUT_MS = 12 * 60 * 1000L
     }
 
     private val voiceList = listOf(
@@ -102,6 +104,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
 
     private var toolbarView: View? = null
+    private var toolbarParams: WindowManager.LayoutParams? = null
     private var orbView: GlowingHexOrb? = null
     private var expandedGroup: LinearLayout? = null
     private var btnAutoView: TextView? = null
@@ -120,6 +123,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
     private var lastAnalysisText = ""
     private var lastAudioFile: File? = null
+    private var lastCapturedBase64: String? = null
+    private var lastCapturedTime = 0L
+    private var lastScanTimestamp = 0L
     private val recentMemory = ArrayDeque<String>()
 
     private val autoTickRunnable = object : Runnable {
@@ -135,6 +141,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    // Zero-allocation 60fps Neon Hex Orb (pre-computes Path & RadialGradient in onSizeChanged)
     inner class GlowingHexOrb(context: Context) : View(context) {
         private var phase = 0f
         var activePulse = false
@@ -143,11 +150,17 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                 invalidate()
             }
 
+        private var cx = 0f
+        private var cy = 0f
+        private var radius = 0f
+        private var idleShader: RadialGradient? = null
+        private var activeShader: RadialGradient? = null
+
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 4f
-            color = Color.parseColor("#EC4899")
+            color = Color.parseColor("#F5C451")
         }
         private val hexFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
@@ -163,9 +176,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             color = Color.parseColor("#FDE047")
         }
         private val hexPath = Path()
+        private val corePath = Path()
 
         private val animator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 2200L
+            duration = 2600L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
@@ -176,35 +190,48 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
         init { animator.start() }
 
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val cx = width / 2f
-            val cy = height / 2f
-            val r = (minOf(width, height) / 2f) - 5f
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            cx = w / 2f
+            cy = h / 2f
+            radius = (minOf(w, h) / 2f) - 5f
+            if (radius <= 0f) return
 
-            val glowColor = if (activePulse) Color.parseColor("#8838BDF8") else Color.parseColor("#66EC4899")
-            glowPaint.shader = RadialGradient(cx, cy, r + 6f, glowColor, Color.TRANSPARENT, Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, r + 5f, glowPaint)
+            idleShader = RadialGradient(cx, cy, radius + 6f, Color.parseColor("#66EC4899"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            activeShader = RadialGradient(cx, cy, radius + 6f, Color.parseColor("#8838BDF8"), Color.TRANSPARENT, Shader.TileMode.CLAMP)
 
             hexPath.reset()
             for (i in 0 until 6) {
                 val angle = Math.toRadians((60 * i - 30).toDouble())
-                val px = cx + (r * 0.78f) * cos(angle).toFloat()
-                val py = cy + (r * 0.78f) * sin(angle).toFloat()
+                val px = cx + (radius * 0.78f) * cos(angle).toFloat()
+                val py = cy + (radius * 0.78f) * sin(angle).toFloat()
                 if (i == 0) hexPath.moveTo(px, py) else hexPath.lineTo(px, py)
             }
             hexPath.close()
+
+            val cr = radius * 0.28f
+            corePath.reset()
+            corePath.moveTo(cx, cy - cr)
+            corePath.lineTo(cx + cr, cy)
+            corePath.lineTo(cx, cy + cr)
+            corePath.lineTo(cx - cr, cy)
+            corePath.close()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (radius <= 0f) return
+
+            glowPaint.shader = if (activePulse) activeShader else idleShader
+            canvas.drawCircle(cx, cy, radius + 5f, glowPaint)
+
             canvas.drawPath(hexPath, hexFillPaint)
             hexStrokePaint.color = if (activePulse) Color.parseColor("#34D399") else Color.parseColor("#38BDF8")
             canvas.drawPath(hexPath, hexStrokePaint)
 
             ringPaint.color = if (activePulse) Color.parseColor("#34D399") else Color.parseColor("#F5C451")
-            canvas.drawArc(cx - r, cy - r, cx + r, cy + r, phase, if (activePulse) 170f else 80f, false, ringPaint)
+            canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius, phase, if (activePulse) 170f else 80f, false, ringPaint)
 
-            val cr = r * 0.28f
-            val corePath = Path().apply {
-                moveTo(cx, cy - cr); lineTo(cx + cr, cy); lineTo(cx, cy + cr); lineTo(cx - cr, cy); close()
-            }
             canvas.drawPath(corePath, corePaint)
         }
 
@@ -221,6 +248,28 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Automatically adapt VirtualDisplay & capsule position when rotating Portrait <-> Landscape (entering TFT!)
+        mainHandler.postDelayed({
+            if (mediaProjection != null) {
+                lastCapturedBase64 = null
+                setupPersistentVirtualDisplay()
+            }
+            clampToolbarToScreen()
+        }, 250L)
+    }
+
+    private fun clampToolbarToScreen() {
+        val bar = toolbarView ?: return
+        val params = toolbarParams ?: return
+        val maxX = (resources.displayMetrics.widthPixels - dp(56f)).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - dp(56f)).coerceAtLeast(0)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(dp(8f), maxY)
+        try { windowManager.updateViewLayout(bar, params) } catch (_: Exception) {}
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createNotificationChannel()
         val notification = buildNotification()
@@ -229,6 +278,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         } else {
             startForeground(NOTIF_ID, notification)
         }
+
+        val prefs = getSharedPreferences("tft_prefs", Context.MODE_PRIVATE)
+        voiceIdx = prefs.getInt("ai_voice_idx", 0).coerceIn(0, voiceList.lastIndex)
+        isVoiceOnlyMode = prefs.getBoolean("voice_only_mode", false)
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -246,6 +299,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                 override fun onStop() { stopSelf() }
             }, mainHandler)
             windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            setupPersistentVirtualDisplay()
             showFloatingCapsule()
         } else {
             stopSelf()
@@ -335,8 +389,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             text = "🎧"
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#CBD5E1"))
-            background = gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
+            setTextColor(Color.parseColor(if (isVoiceOnlyMode) "#090D1A" else "#CBD5E1"))
+            background = if (isVoiceOnlyMode) gradBox("#34D399", "#10B981", "#A7F3D0", 99f, 1f)
+            else gradBox("#162038", "#1E293B", "#475569", 99f, 1f)
             layoutParams = LinearLayout.LayoutParams(dp(28f), dp(28f)).apply { marginStart = dp(5f) }
             setOnClickListener { toggleVoiceOnlyMode() }
         }
@@ -386,6 +441,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             x = dp(10f)
             y = dp(40f)
         }
+        toolbarParams = params
 
         var initialX = 0; var initialY = 0; var initialTouchX = 0f; var initialTouchY = 0f; var moved = false
         orb.setOnTouchListener { _, event ->
@@ -397,7 +453,10 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                     val dx = (event.rawX - initialTouchX).toInt()
                     val dy = (event.rawY - initialTouchY).toInt()
                     if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
-                    params.x = initialX + dx; params.y = initialY + dy
+                    val maxX = (resources.displayMetrics.widthPixels - dp(50f)).coerceAtLeast(0)
+                    val maxY = (resources.displayMetrics.heightPixels - dp(50f)).coerceAtLeast(0)
+                    params.x = (initialX + dx).coerceIn(0, maxX)
+                    params.y = (initialY + dy).coerceIn(dp(4f), maxY)
                     windowManager.updateViewLayout(rootBar, params)
                     true
                 }
@@ -423,6 +482,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
 
     private fun toggleVoiceOnlyMode() {
         isVoiceOnlyMode = !isVoiceOnlyMode
+        getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putBoolean("voice_only_mode", isVoiceOnlyMode).apply()
         if (isVoiceOnlyMode) {
             removeSideHud()
             btnVoiceOnlyView?.setTextColor(Color.parseColor("#090D1A"))
@@ -531,13 +591,20 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                         .build()
                 )
                 setDataSource(file.absolutePath)
+                setOnPreparedListener { it.start() }
                 setOnCompletionListener {
                     orbView?.activePulse = false
                     try { it.release() } catch (_: Exception) {}
                     if (mediaPlayer === it) mediaPlayer = null
                 }
-                prepare()
-                start()
+                setOnErrorListener { mp, _, _ ->
+                    orbView?.activePulse = false
+                    try { mp.release() } catch (_: Exception) {}
+                    if (mediaPlayer === mp) mediaPlayer = null
+                    speakFallback(lastAnalysisText)
+                    true
+                }
+                prepareAsync()
             }
         } catch (_: Exception) {
             orbView?.activePulse = false
@@ -635,68 +702,96 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun captureAndAnalyzeScreen(mode: String, customQuestion: String?, silentToast: Boolean) {
-        if (isCapturing) return
-        val mp = mediaProjection ?: return
-        isCapturing = true
-        orbView?.activePulse = true
-        if (!silentToast) {
-            val msg = if (mode == "AUGMENT") "🃏 Đang chấm điểm 3 Lõi Công Nghệ..." else "⚡ TFT V1.157 đang soi trận đấu..."
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
+    private var captureW = 640
+    private var captureH = 360
 
+    private fun setupPersistentVirtualDisplay() {
+        val mp = mediaProjection ?: return
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
-        val width = (metrics.widthPixels / 2).coerceAtLeast(480)
-        val height = (metrics.heightPixels / 2).coerceAtLeast(360)
+        captureW = (metrics.widthPixels / 2).coerceAtLeast(480)
+        captureH = (metrics.heightPixels / 2).coerceAtLeast(360)
         val density = metrics.densityDpi
 
-        imageReader?.close()
-        virtualDisplay?.release()
+        try { imageReader?.close() } catch (_: Exception) {}
+        try { virtualDisplay?.release() } catch (_: Exception) {}
 
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+        imageReader = ImageReader.newInstance(captureW, captureH, PixelFormat.RGBA_8888, 3)
         virtualDisplay = mp.createVirtualDisplay(
-            "TFTV1157Capture",
-            width, height, density,
+            "TFTV1157LiveStream",
+            captureW, captureH, density,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             imageReader!!.surface,
-            null, null
+            null, null,
         )
+    }
 
-        mainHandler.postDelayed({
-            try {
-                val image = imageReader?.acquireLatestImage()
-                if (image != null) {
+    private fun captureAndAnalyzeScreen(mode: String, customQuestion: String?, silentToast: Boolean) {
+        if (isCapturing) return
+        if (imageReader == null) setupPersistentVirtualDisplay()
+        val reader = imageReader ?: return
+
+        // Auto-clear match memory if >12 minutes have passed since last scan (new match)
+        val now = System.currentTimeMillis()
+        if (lastScanTimestamp > 0 && now - lastScanTimestamp > MEMORY_TIMEOUT_MS) {
+            recentMemory.clear()
+        }
+        lastScanTimestamp = now
+
+        isCapturing = true
+        orbView?.activePulse = true
+        if (!silentToast) {
+            val msg = if (mode == "AUGMENT") "🃏 Đang chấm điểm 3 Lõi..." else "⚡ Đang soi trận đấu..."
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        }
+
+        serviceScope.launch {
+            val base64Img = withContext(Dispatchers.Default) {
+                try {
+                    var image = reader.acquireLatestImage()
+                    if (image == null) {
+                        Thread.sleep(130)
+                        image = reader.acquireLatestImage()
+                    }
+                    if (image == null) {
+                        // Static screen fallback: reuse cached frame if captured within last 10 seconds
+                        return@withContext if (lastCapturedBase64 != null && System.currentTimeMillis() - lastCapturedTime < 10_000L) {
+                            lastCapturedBase64
+                        } else null
+                    }
                     val plane = image.planes[0]
                     val buffer = plane.buffer
                     val pixelStride = plane.pixelStride
                     val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * width
-                    val bmp = Bitmap.createBitmap(width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888)
+                    val rowPadding = rowStride - pixelStride * captureW
+                    val bmp = Bitmap.createBitmap(captureW + rowPadding / pixelStride, captureH, Bitmap.Config.ARGB_8888)
                     bmp.copyPixelsFromBuffer(buffer)
                     image.close()
 
-                    val cropped = Bitmap.createBitmap(bmp, 0, 0, width, height)
+                    val cropped = Bitmap.createBitmap(bmp, 0, 0, captureW, captureH)
                     bmp.recycle()
 
                     val baos = ByteArrayOutputStream()
-                    cropped.compress(Bitmap.CompressFormat.JPEG, 76, baos)
+                    cropped.compress(Bitmap.CompressFormat.JPEG, 74, baos)
                     cropped.recycle()
-                    val base64Img = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-
-                    virtualDisplay?.release()
-                    imageReader?.close()
-                    sendToGeminiVision(base64Img, mode, customQuestion)
-                } else {
-                    isCapturing = false
-                    orbView?.activePulse = false
+                    val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                    lastCapturedBase64 = encoded
+                    lastCapturedTime = System.currentTimeMillis()
+                    encoded
+                } catch (_: Exception) {
+                    lastCapturedBase64
                 }
-            } catch (_: Exception) {
+            }
+
+            if (base64Img != null) {
+                sendToGeminiVision(base64Img, mode, customQuestion)
+            } else {
                 isCapturing = false
                 orbView?.activePulse = false
+                if (!silentToast) Toast.makeText(this@ScreenCaptureService, "Đang đợi khung hình mới, chạm nhẹ màn hình rồi bấm lại nhé!", Toast.LENGTH_SHORT).show()
             }
-        }, 260)
+        }
     }
 
     private fun sendToGeminiVision(base64Img: String, mode: String, customQuestion: String?) {
@@ -798,9 +893,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         }
 
         val modeTitle = when (mode) {
-            "AUGMENT" -> "🃏 SOI 3 LÕI CÔNG NGHỆ"
-            "QA" -> "🎤 TRẢ LỜI HLV"
-            else -> "TFT V1.157 • 3.8 FLASH"
+            "AUGMENT" -> "🃏 SOI 3 LÕI"
+            "QA" -> "🎤 TRẢ LỜI"
+            else -> "TFT V1.157"
         }
 
         val title = TextView(this).apply {
@@ -809,6 +904,19 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#F5C451"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val btnNewMatch = TextView(this).apply {
+            text = "🔄"
+            textSize = 11f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#A7F3D0"))
+            background = gradBox("#064E3B", "#065F46", "#34D399", 99f, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginEnd = dp(5f) }
+            setOnClickListener {
+                recentMemory.clear()
+                Toast.makeText(this@ScreenCaptureService, "🔄 Đã xóa bộ nhớ ván cũ — sẵn sàng ván mới!", Toast.LENGTH_SHORT).show()
+            }
         }
 
         val btnVoicePick = TextView(this).apply {
@@ -820,8 +928,9 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
             setOnClickListener {
                 voiceIdx = (voiceIdx + 1) % voiceList.size
+                getSharedPreferences("tft_prefs", Context.MODE_PRIVATE).edit().putInt("ai_voice_idx", voiceIdx).apply()
                 text = voiceList[voiceIdx].second
-                Toast.makeText(this@ScreenCaptureService, "Giọng AI: ${voiceList[voiceIdx].first}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@ScreenCaptureService, "Giọng AI: ${voiceList[voiceIdx].first} (đã lưu)", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -831,7 +940,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#7DD3FC"))
             background = gradBox("#0C4A6E", "#075985", "#38BDF8", 99f, 1f)
-            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(6f) }
+            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(5f) }
             setOnClickListener {
                 val f = lastAudioFile
                 if (f != null && f.exists()) playAudioFile(f) else speakFallback(lastAnalysisText)
@@ -845,11 +954,11 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#FFE4E6"))
             background = gradBox("#4C0519", "#881337", "#FB7185", 99f, 1f)
-            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(6f) }
+            layoutParams = LinearLayout.LayoutParams(dp(26f), dp(26f)).apply { marginStart = dp(5f) }
             setOnClickListener { stopAllAudio(); removeSideHud() }
         }
 
-        headerRow.addView(title); headerRow.addView(btnVoicePick); headerRow.addView(btnReplay); headerRow.addView(btnClose)
+        headerRow.addView(title); headerRow.addView(btnNewMatch); headerRow.addView(btnVoicePick); headerRow.addView(btnReplay); headerRow.addView(btnClose)
 
         val badge = TextView(this).apply {
             text = "🎙️ Sẵn sàng giọng AI 3.8 Studio"
@@ -932,8 +1041,8 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         serviceScope.cancel()
         removeSideHud()
         toolbarView?.let { try { windowManager.removeView(it) } catch (_: Exception) {} }
-        virtualDisplay?.release()
-        imageReader?.close()
-        mediaProjection?.stop()
+        try { virtualDisplay?.release() } catch (_: Exception) {}
+        try { imageReader?.close() } catch (_: Exception) {}
+        try { mediaProjection?.stop() } catch (_: Exception) {}
     }
 }
