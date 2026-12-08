@@ -77,6 +77,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         private const val NOTIF_ID = 1157
         private const val AUTO_INTERVAL_SEC = 20
         private const val VISION_MODEL = "gemini-3.8-flash"
+        private const val FAST_VISION_MODEL = "gemini-3.5-flash-lite"
         private const val TTS_MODEL = "gemini-3.8-flash-tts"
         private const val MEMORY_TIMEOUT_MS = 12 * 60 * 1000L
     }
@@ -710,8 +711,15 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getRealMetrics(metrics)
-        captureW = (metrics.widthPixels / 2).coerceAtLeast(480)
-        captureH = (metrics.heightPixels / 2).coerceAtLeast(360)
+        val rawW = metrics.widthPixels
+        val rawH = metrics.heightPixels
+        val scale = if (rawW > rawH) {
+            minOf(0.5f, 960f / rawW.coerceAtLeast(1))
+        } else {
+            minOf(0.5f, 640f / rawW.coerceAtLeast(1))
+        }
+        captureW = (rawW * scale).toInt().coerceAtLeast(480)
+        captureH = (rawH * scale).toInt().coerceAtLeast(320)
         val density = metrics.densityDpi
 
         try { imageReader?.close() } catch (_: Exception) {}
@@ -773,7 +781,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                     bmp.recycle()
 
                     val baos = ByteArrayOutputStream()
-                    cropped.compress(Bitmap.CompressFormat.JPEG, 74, baos)
+                    cropped.compress(Bitmap.CompressFormat.JPEG, 68, baos)
                     cropped.recycle()
                     val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
                     lastCapturedBase64 = encoded
@@ -810,18 +818,18 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
             else -> "Bạn là HLV Thách Đấu ĐTCL Mùa 19 (Patch 19.1b) nói chuyện tự nhiên như bạn bè leo rank (không dùng dấu * hay #). Trả lời đúng 3 dòng ngắn gọn:\nNHỊP ĐỘ: (nên lên cấp, giữ 50g hay xả tiền cứu máu)\nĐỘI HÌNH & ĐỒ: (bài meta 19.1b hợp nhất hoặc xoay bài cứu nguy + món đồ nên ghép ngay)\nMẸO XẾP BÀI: (1 mẹo xếp vị trí hoặc điều kiện mở khóa tướng Mùa 19)$memoryBlock"
         }
 
-        serviceScope.launch {
-            val reply = withContext(Dispatchers.IO) {
-                try {
-                    val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$VISION_MODEL:generateContent?key=$apiKey")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        setRequestProperty("Content-Type", "application/json")
-                        connectTimeout = 20000
-                        readTimeout = 35000
-                        doOutput = true
-                    }
-                    val body = JSONObject().put(
+        fun callVisionOnce(modelName: String, thinkingLevel: String, readTimeoutMs: Int): Pair<Boolean, String> {
+            return try {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json")
+                    connectTimeout = 12000
+                    readTimeout = readTimeoutMs
+                    doOutput = true
+                }
+                val body = JSONObject()
+                    .put(
                         "contents", JSONArray().put(
                             JSONObject().put(
                                 "parts", JSONArray()
@@ -830,14 +838,33 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
                             )
                         )
                     )
-                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                    val code = conn.responseCode
-                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                    val respText = stream.bufferedReader().use { it.readText() }
-                    if (code !in 200..299) "Lỗi API ($code): $respText"
-                    else JSONObject(respText).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-                } catch (e: Exception) {
-                    "Lỗi kết nối AI: ${e.message}"
+                    .put(
+                        "generationConfig", JSONObject()
+                            .put("thinkingConfig", JSONObject().put("thinkingLevel", thinkingLevel))
+                    )
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val respText = stream.bufferedReader().use { it.readText() }
+                if (code !in 200..299) Pair(false, "Lỗi API ($code): ${respText.take(140)}")
+                else {
+                    val txt = JSONObject(respText).getJSONArray("candidates").getJSONObject(0)
+                        .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                    Pair(true, txt)
+                }
+            } catch (e: Exception) {
+                Pair(false, "Lỗi kết nối AI: ${e.message}")
+            }
+        }
+
+        serviceScope.launch {
+            val reply = withContext(Dispatchers.IO) {
+                val r1 = callVisionOnce(VISION_MODEL, "LOW", 22000)
+                if (r1.first) r1.second
+                else {
+                    // Instant fallback to ultra-fast gemini-3.5-flash-lite (MINIMAL) if 3.8 times out on mobile data
+                    val r2 = callVisionOnce(FAST_VISION_MODEL, "MINIMAL", 22000)
+                    if (r2.first) r2.second else r1.second
                 }
             }
             isCapturing = false
@@ -875,7 +902,6 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         val screenH = resources.displayMetrics.heightPixels
         val isLandscape = screenW > screenH
         val hudWidth = if (isLandscape) (screenW * 0.38).toInt() else (screenW * 0.86).toInt()
-        val hudMaxScrollH = if (isLandscape) (screenH * 0.56).toInt() else (screenH * 0.38).toInt()
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -969,7 +995,7 @@ class ScreenCaptureService : Service(), TextToSpeech.OnInitListener {
         voiceBadgeView = badge
 
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hudMaxScrollH)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         val cardsWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
